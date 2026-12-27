@@ -4,7 +4,7 @@ import math
 import random
 from time import monotonic
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QWidget
 
@@ -155,16 +155,16 @@ class Pet(QWidget):
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         side = self.width()
         bob = 0 if self.carrying else 1.8 * math.sin(self.frame_time * 2.2)
-        p.translate(side / 2, side * .31 - self.lift + bob)
+        p.translate(side / 2, side * 0.31 - self.lift + bob)
         p.rotate(self.angle)
-        p.translate(-side / 2, -side * .31)
+        p.translate(-side / 2, -side * 0.31)
         # Leave a little room to swing without clipping the horns or feet.
-        pixels = round(side * .9 * self.devicePixelRatioF())
+        pixels = round(side * 0.9 * self.devicePixelRatioF())
         pix = self.preview.get(self.mood)
         if pix is None or pix.width() != pixels:
             pix = self.sprites[self.mood].scaledToWidth(pixels, Qt.SmoothTransformation)
             self.preview[self.mood] = pix
-        p.drawPixmap(QRectF(side * .05, side * .05, side * .9, side * .9), pix, QRectF(pix.rect()))
+        p.drawPixmap(QRectF(side * 0.05, side * 0.05, side * 0.9, side * 0.9), pix, QRectF(pix.rect()))
 
     def relax(self):
         self.rest.stop()
@@ -212,7 +212,7 @@ class Pet(QWidget):
             self.pick_up()
         dx = point.x() - self.previous.x()
         self.previous = point
-        self.target_angle = max(-17, min(17, self.target_angle + dx * .55))
+        self.target_angle = max(-17, min(17, self.target_angle + dx * 0.55))
         self.move(clamp(point - self.offset, self.size(), screen_rect(point)))
         if self.shake.feed(monotonic(), point.x(), point.y()):
             self.dizzy = True

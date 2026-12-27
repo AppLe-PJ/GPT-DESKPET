@@ -4,13 +4,23 @@ from PySide6.QtCore import QDateTime, QPoint, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
-    QAbstractButton, QCheckBox, QDateTimeEdit, QDialog, QHBoxLayout,
-    QLabel, QMenu, QPushButton, QSpinBox, QVBoxLayout, QWidget,
+    QAbstractButton,
+    QCheckBox,
+    QComboBox,
+    QDateTimeEdit,
+    QDialog,
+    QHBoxLayout,
+    QLabel,
+    QMenu,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
 )
 
 from .common import ASSETS, FLOATING, MENU_STYLE, clamp, screen_rect
+from .providers import AUTO
 from .quota import SERVICES
-
 
 FORM_STYLE = """
 QDialog { background: #fbf9ff; }
@@ -40,7 +50,12 @@ class QuotaDialog(QDialog):
         heading = QLabel(f"{SERVICES[key]}  ·  剩餘額度")
         heading.setStyleSheet("font-weight: bold; font-size: 18px;")
         layout.addWidget(heading)
-        self.hint = QLabel("依照方案頁面手動記錄，Astra 不會自動扣除用量。到期後會提示更新。")
+        self.mode = QComboBox()
+        self.mode.addItems([f"{SERVICES[key]} 對話方案（手動）", f"{AUTO[key]} 方案（自動）"])
+        self.mode.setAccessibleName("額度來源")
+        layout.addWidget(self.mode)
+        self.hint = QLabel()
+        self.hint.setTextFormat(Qt.PlainText)
         self.hint.setWordWrap(True)
         layout.addWidget(self.hint)
         value, _, reset = quotas.manual(key)
@@ -65,11 +80,11 @@ class QuotaDialog(QDialog):
         layout.addWidget(self.use_reset)
         layout.addWidget(self.reset)
         buttons = QHBoxLayout()
-        clear = QPushButton("清除")
+        self.clear = clear = QPushButton("清除")
         clear.clicked.connect(self.clear_record)
         cancel = QPushButton("取消")
         cancel.clicked.connect(self.reject)
-        save = QPushButton("儲存")
+        self.submit = save = QPushButton("儲存")
         save.setObjectName("save")
         save.setDefault(True)
         save.clicked.connect(self.save)
@@ -78,12 +93,37 @@ class QuotaDialog(QDialog):
         buttons.addWidget(cancel)
         buttons.addWidget(save)
         layout.addLayout(buttons)
+        self.mode.setCurrentIndex(int(quotas.is_auto(key)))
+        self.mode.currentIndexChanged.connect(self.change_mode)
+        self.change_mode()
+
+    def change_mode(self):
+        auto = self.mode.currentIndex() == 1
+        for widget in (self.value, self.use_reset, self.reset, self.clear):
+            widget.setVisible(not auto)
+        self.submit.setText("同步額度" if auto else "儲存")
+        if auto:
+            tool = (
+                "Codex CLI（以 ChatGPT 登入）"
+                if self.key == "openai"
+                else "Gemini CLI（Google 登入）及核心套件"
+            )
+            self.hint.setText(
+                f"透過本機 {tool} 每 5 分鐘更新。圓環顯示最低剩餘比例。這與網頁版對話額度分開計算。"
+            )
+        else:
+            self.hint.setText("依照方案頁面手動記錄剩餘百分比。到期後提示更新，不會自動扣除。")
+        self.adjustSize()
 
     def clear_record(self):
         self.quotas.save_manual(self.key, -1)
         self.accept()
 
     def save(self):
+        if self.mode.currentIndex() == 1:
+            self.quotas.enable_auto(self.key)
+            self.accept()
+            return
         expiry = self.reset.dateTime().toSecsSinceEpoch() if self.use_reset.isChecked() else 0
         self.quotas.save_manual(self.key, self.value.value(), expiry)
         self.accept()
@@ -173,7 +213,9 @@ class Meter(QAbstractButton):
         font.setWeight(QFont.Normal)
         p.setFont(font)
         p.setPen(QColor("#736282"))
-        label = self.reading.subtitle if value is None else f"剩餘 {value}%"
+        label = self.reading.subtitle
+        if value is not None:
+            label = ("最低剩餘 " if self.quotas.is_auto(self.key) else "剩餘 ") + f"{value}%"
         p.drawText(62, 51, label)
 
 

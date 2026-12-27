@@ -1,9 +1,22 @@
 from pathlib import Path
 
-from PySide6.QtCore import QIODevice, QPoint, QRectF, QSaveFile, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QKeySequence, QLinearGradient, QPainter, QPen, QShortcut
+from PySide6.QtCore import QIODevice, QPoint, QRectF, QSaveFile, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QColor,
+    QKeySequence,
+    QLinearGradient,
+    QPainter,
+    QPen,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
-    QApplication, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
+    QApplication,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
 )
 
 from .common import FLOATING, clamp, screen_rect
@@ -118,10 +131,10 @@ class Notebook(QWidget):
         for i in range(6, 0, -1):
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(56, 30, 85, 5 + (6 - i)))
-            p.drawRoundedRect(rect.adjusted(-i, 2-i, i, 2+i), 23+i, 23+i)
-        gradient = QLinearGradient(0, 0, self.width() * .5, self.height())
+            p.drawRoundedRect(rect.adjusted(-i, 2 - i, i, 2 + i), 23 + i, 23 + i)
+        gradient = QLinearGradient(0, 0, self.width() * 0.5, self.height())
         gradient.setColorAt(0, QColor("#f2e9ff"))
-        gradient.setColorAt(.52, QColor("#faf8ff"))
+        gradient.setColorAt(0.52, QColor("#faf8ff"))
         gradient.setColorAt(1, QColor("#f9f5fc"))
         p.setPen(QPen(QColor("#d0bde7"), 1))
         p.setBrush(gradient)

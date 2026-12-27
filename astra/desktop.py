@@ -26,6 +26,7 @@ class Desktop:
         app = QApplication.instance()
         app.setQuitOnLastWindowClosed(False)
         app.aboutToQuit.connect(self.save)
+        app.aboutToQuit.connect(self.quotas.shutdown)
         app.screenRemoved.connect(self.reposition)
         app.screenAdded.connect(self.reposition)
         for screen in app.screens():

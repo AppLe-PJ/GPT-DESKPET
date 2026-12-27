@@ -3,7 +3,6 @@
 from collections import deque
 from random import choice
 
-
 LINES = {
     "happy": ("嗯，再摸一下也可以。", "今天也有好好努力呢。", "這顆星星送你。"),
     "shy": ("我才沒有在等你。", "被發現了……", "龍角不能一直摸啦。"),

@@ -35,8 +35,14 @@ def test_lift_shake_release(pet, settings):
     assert pet.carrying and pet.mood == "nervous"
     for dx in [85, -60, 90]:
         point = origin + QPoint(dx, 0)
-        event = QMouseEvent(QEvent.MouseMove, QPointF(pet.mapFromGlobal(point)), QPointF(point),
-                            Qt.NoButton, Qt.LeftButton, Qt.NoModifier)
+        event = QMouseEvent(
+            QEvent.MouseMove,
+            QPointF(pet.mapFromGlobal(point)),
+            QPointF(point),
+            Qt.NoButton,
+            Qt.LeftButton,
+            Qt.NoModifier,
+        )
         pet.mouseMoveEvent(event)
     QTest.mouseRelease(pet, Qt.LeftButton, pos=center)
     assert pet.mood == "dizzy" and not pet.carrying

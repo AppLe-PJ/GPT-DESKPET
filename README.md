@@ -30,3 +30,16 @@ py -m venv .venv
 - Windows 資料位在 `%LOCALAPPDATA%\GPT-DESKPET\Astra`。筆記是 UTF-8 純文字，沒有加密或上傳。
 
 OpenAI、Gemini 品牌圖示來自 [LobeHub](https://github.com/lobehub/lobe-icons) 的 `@lobehub/icons-static-svg` 1.107.0，採用 [MIT 授權](assets/icons/LICENSE)。品牌權利歸各品牌所有。
+
+## v0.4.0 · 選用方案同步
+
+雙擊桌寵，點任一張額度卡，在來源清單切換自動模式，按「同步額度」。先在本機登入對應的 CLI，Astra 不要求輸入密碼、Cookie 或 API 金鑰。選用自動模式後每五分鐘透過該工具的登入狀態查詢，可隨時切回手動。
+
+- **Codex** 使用已安裝的 `codex app-server` 讀取 `account/rateLimits/read`，顯示回傳的時段及每週限制。需使用 ChatGPT 帳號登入 Codex CLI。
+- **Gemini CLI** 使用 Node.js 22 或以上，以及以 Google 帳號登入的 Gemini CLI。若安裝的 CLI 沒有獨立核心模組，在終端機執行 `npm install -g @google/gemini-cli-core@0.74.1`，再重新選同步。此模式使用 Google CLI 核心的 Code Assist 配額查詢，依模型分開顯示。介面可能隨 CLI 版本變更。
+- 若有多項限制，圓環顯示其中最低的剩餘比例。滑鼠移到卡片或圓環上看各項比例與重設時間。未登入、無法連線或查不到時不推算數字。
+- 以上為各 CLI 的限制，不代表網頁版 ChatGPT 或 Gemini 的一般對話額度，也不代表 API 點數。對話方案可手動記錄。
+
+### 自行打包
+
+在 Windows x64 使用 Python 3.12 安裝 requirements.txt 後執行 `python -m pip install pyinstaller pillow`、`python tools/package.py`。保留整個 `dist/Astra` 資料夾，啟動 `Astra.exe`。使用 `Astra.exe --smoke-test` 可在隔離的暫存目錄檢查圖示、筆記讀寫和側欄還原。
