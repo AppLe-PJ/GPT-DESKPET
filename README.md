@@ -21,3 +21,12 @@ py -m venv .venv
 - 按右鍵可以調整大小或結束程式。
 
 開發測試使用 `python -m pip install pytest` 及 `python -m pytest`。
+
+## v0.3.0 · 隨手記與右側圓環
+
+- 雙擊 Astra 開啟或關閉隨手記，拖動標題可移動視窗。內容會在本機自動儲存，亦可按 Ctrl+S。
+- 在隨手記按 ChatGPT 或 Gemini 卡片，輸入方案剩餘百分比及選填的重設時間。記錄過期即顯示「待更新」。
+- 在 Astra 上按右鍵選「收起到右側」，或按隨手記的「收起」。右側會留下兩個圖示，圓環表示剩餘比例。虛線代表未設定。滑鼠移上可查看數字，按一下圖示復原。
+- Windows 資料位在 `%LOCALAPPDATA%\GPT-DESKPET\Astra`。筆記是 UTF-8 純文字，沒有加密或上傳。
+
+OpenAI、Gemini 品牌圖示來自 [LobeHub](https://github.com/lobehub/lobe-icons) 的 `@lobehub/icons-static-svg` 1.107.0，採用 [MIT 授權](assets/icons/LICENSE)。品牌權利歸各品牌所有。

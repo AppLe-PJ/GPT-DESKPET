@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from pathlib import Path
 
 from .common import ASSETS
-from .pet import Pet
+from .desktop import Desktop
 
 
 def main():
@@ -26,10 +26,7 @@ def main():
         QMessageBox.information(None, "Astra", "Astra 已經在桌面上囉。")
         return 1
     settings = QSettings(str(data / "settings.ini"), QSettings.IniFormat)
-    pet = Pet(settings)
-    pet.activated.connect(pet.react)
-    app.aboutToQuit.connect(pet.save_position)
-    pet.show()
+    desktop = Desktop(settings, data)
     return app.exec()
 
 

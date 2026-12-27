@@ -6,15 +6,15 @@ from time import monotonic
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QApplication, QMenu, QWidget
+from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QWidget
 
 from .behavior import DIZZY, LINES, Shake, reaction
 from .common import ASSETS, FLOATING, MENU_STYLE, clamp, screen_rect
 
 
 class Speech(QWidget):
-    def __init__(self):
-        super().__init__(None, FLOATING | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput)
+    def __init__(self, parent):
+        super().__init__(parent, FLOATING | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         font = QFont(self.font())
@@ -54,6 +54,8 @@ class Speech(QWidget):
 
 class Pet(QWidget):
     activated = Signal()
+    fold = Signal()
+    exit_requested = Signal()
     SIZES = (144, 208, 272)
 
     def __init__(self, settings):
@@ -62,7 +64,8 @@ class Pet(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setWindowTitle("Astra")
         self.setCursor(Qt.OpenHandCursor)
-        self.speech = Speech()
+        self.speech = Speech(self)
+        self.preview = {}
         self.sprites = {}
         for key in ("idle", "dizzy", *LINES):
             pix = QPixmap(str(ASSETS / "astra" / f"{key}.png"))
@@ -84,6 +87,17 @@ class Pet(QWidget):
         self.click.timeout.connect(self.react)
         self.rest = QTimer(self, singleShot=True, interval=3200)
         self.rest.timeout.connect(self.relax)
+        self.fold_button = QPushButton("›", self)
+        self.fold_button.setFixedSize(26, 26)
+        self.fold_button.setStyleSheet("""
+            QPushButton {background:#fffbff; color:#614278; font-size:21px;
+                border:1px solid #c7addf; border-radius:13px;}
+            QPushButton:hover {background:#e9d9fc;}
+        """)
+        self.fold_button.setCursor(Qt.PointingHandCursor)
+        self.fold_button.setToolTip("收起到右側")
+        self.fold_button.clicked.connect(self.fold)
+        self.fold_button.hide()
         size = settings.value("size", 208, type=int)
         self.change_size(size if size in self.SIZES else 208)
         rect = QApplication.primaryScreen().availableGeometry()
@@ -99,9 +113,17 @@ class Pet(QWidget):
     def change_size(self, size):
         anchor = self.geometry().center()
         self.setFixedSize(size, size)
+        self.fold_button.move(size - 29, 5)
         self.move(clamp(anchor - self.rect().center(), self.size(), screen_rect(anchor)))
         self.speech.hide()
         self.update()
+
+    def enterEvent(self, event):
+        if not self.carrying:
+            self.fold_button.show()
+
+    def leaveEvent(self, event):
+        self.fold_button.hide()
 
     def showEvent(self, event):
         self.frame_time = monotonic()
@@ -137,7 +159,11 @@ class Pet(QWidget):
         p.rotate(self.angle)
         p.translate(-side / 2, -side * .31)
         # Leave a little room to swing without clipping the horns or feet.
-        pix = self.sprites[self.mood]
+        pixels = round(side * .9 * self.devicePixelRatioF())
+        pix = self.preview.get(self.mood)
+        if pix is None or pix.width() != pixels:
+            pix = self.sprites[self.mood].scaledToWidth(pixels, Qt.SmoothTransformation)
+            self.preview[self.mood] = pix
         p.drawPixmap(QRectF(side * .05, side * .05, side * .9, side * .9), pix, QRectF(pix.rect()))
 
     def relax(self):
@@ -171,6 +197,7 @@ class Pet(QWidget):
         self.hold.stop()
         self.relax()
         self.setCursor(Qt.ClosedHandCursor)
+        self.fold_button.hide()
         self.carrying = True
         self.mood = "nervous"
         self.animation.setInterval(16)
@@ -219,6 +246,8 @@ class Pet(QWidget):
     def contextMenuEvent(self, event):
         menu = QMenu(self)
         menu.setStyleSheet(MENU_STYLE)
+        menu.addAction("切換記事本", self.activated.emit)
+        menu.addAction("收起到右側", self.fold.emit)
         menu.addAction("跟 Astra 說話", self.react)
         sizes = menu.addMenu("桌寵大小")
         for size, label in zip(self.SIZES, ("小", "標準", "大")):
@@ -227,7 +256,7 @@ class Pet(QWidget):
             action.setChecked(self.width() == size)
             action.triggered.connect(lambda checked, n=size: self.choose_size(n))
         menu.addSeparator()
-        menu.addAction("結束 Astra", QApplication.quit)
+        menu.addAction("結束 Astra", self.exit_requested.emit)
         menu.exec(event.globalPos())
         menu.deleteLater()
 

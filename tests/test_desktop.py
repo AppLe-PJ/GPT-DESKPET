@@ -1,0 +1,81 @@
+from time import time
+
+import pytest
+from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtTest import QTest
+
+from astra.desktop import Desktop
+from astra.meters import QuotaDialog
+from astra.notebook import Notebook
+from astra.quota import Quotas
+
+
+@pytest.fixture
+def desktop(app, settings, tmp_path):
+    desk = Desktop(settings, tmp_path)
+    app.processEvents()
+    yield desk
+    desk.notes.close()
+    desk.pet.close()
+    desk.dock.close()
+    desk.quotas.timer.stop()
+
+
+def test_open_capture_and_reopen(desktop, app, tmp_path):
+    desk = desktop
+    QTest.mouseDClick(desk.pet, Qt.LeftButton)
+    assert desk.notes.isVisible()
+    text = "白龍娘的日常\n筆記測試 ⭐"
+    desk.notes.editor.insertPlainText(text)
+    QTest.qWait(450)
+    assert (tmp_path / "note.txt").read_text(encoding="utf-8") == text
+    desk.notes.copy.click()
+    assert app.clipboard().text() == text
+    desk.notes.editor.insertPlainText("！")
+    desk.notes.close()
+    reopened = Notebook(tmp_path / "note.txt", desk.quotas)
+    assert reopened.editor.toPlainText() == text + "！"
+    reopened.close()
+
+
+def test_fold_to_right_and_restore(desktop, app):
+    desk = desktop
+    desk.quotas.save_manual("openai", 43)
+    desk.show_notes()
+    desk.notes.fold.emit()
+    assert desk.dock.isVisible() and not desk.notes.isVisible() and not desk.pet.isVisible()
+    assert desk.dock.geometry().right() == app.primaryScreen().availableGeometry().right() - 1
+    meter = desk.dock.meters[0]
+    assert meter.compact
+    assert not meter.hint.isVisible()
+    meter.show_hint()
+    assert "43%" in meter.hint.text() and meter.hint.isVisible()
+    app.sendEvent(meter, QEvent(QEvent.Leave))
+    assert not meter.hint.isVisible()
+    QTest.mouseClick(meter, Qt.LeftButton)
+    assert not desk.dock.isVisible() and desk.pet.isVisible()
+    assert not desk.settings.value("collapsed", type=bool)
+
+
+def test_quota_dialog_zero_unknown_and_expiry(desktop, settings):
+    desk = desktop
+    assert desk.quotas.read("gemini").remaining is None
+    form = QuotaDialog("gemini", desk.quotas, desk.notes)
+    form.value.setValue(0)
+    form.save()
+    assert Quotas(settings).read("gemini").remaining == 0
+    assert desk.dock.meters[1].reading.remaining == 0
+    assert desk.notes.meters[1].reading.remaining == 0
+    desk.quotas.save_manual("gemini", 30, int(time()) - 1)
+    assert desk.quotas.read("gemini").remaining is None
+    with pytest.raises(ValueError):
+        desk.quotas.save_manual("openai", 101)
+
+
+def test_corrupt_note_survives(tmp_path, settings, app):
+    path = tmp_path / "unreadable"
+    path.write_bytes(b"\xff\xfe")
+    notebook = Notebook(path, Quotas(settings))
+    assert notebook.editor.isReadOnly()
+    notebook.close()
+    assert path.read_bytes() == b"\xff\xfe"
