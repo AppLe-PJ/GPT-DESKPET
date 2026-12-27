@@ -113,7 +113,9 @@ class QuotaDialog(QDialog):
             )
         else:
             self.hint.setText("依照方案頁面手動記錄剩餘百分比。到期後提示更新，不會自動扣除。")
-        self.adjustSize()
+        # The dialog is narrower than Qt's preferred width for long help text.
+        self.ensurePolished()
+        self.setFixedHeight(self.heightForWidth(self.width()))
 
     def clear_record(self):
         self.quotas.save_manual(self.key, -1)

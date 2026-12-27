@@ -25,6 +25,16 @@ Astra 會待在桌面最上層。可以拖著她到處走、跟她說話，也�
 
 筆記自動保存在本機，也可按 Ctrl+S。Windows 預設資料夾為 `%LOCALAPPDATA%\GPT-DESKPET\Astra`。其中 `note.txt` 是 UTF-8 純文字，沒有加密或上傳。更換版本前請先結束舊版。
 
+## 桌面畫面
+
+雙擊 Astra 可在旁邊開啟隨手記。以下畫面的百分比皆為手動輸入的示例。
+
+![Astra 和隨手記](docs/Astra-notes.png)
+
+收起後只有兩個圖示和圓環，滑鼠移到圖示上才會顯示數字。
+
+![收起狀態](docs/Astra-compact.png) ![滑鼠移到 Gemini 圖示上](docs/Astra-dock.png)
+
 ## 方案剩餘額度
 
 - **ChatGPT 與 Gemini 對話方案** 預設手動填寫剩餘百分比，可另填重設時間。程式不會推估你的對話次數。記錄過期後顯示「待更新」。
@@ -60,6 +70,7 @@ python tools/package.py
 
 | 版本 | 功能 |
 | --- | --- |
+| v0.5.1 | 修正額度來源切換後說明文字被截斷的問題 |
 | v0.5.0 | Windows 免安裝版、右側收納動畫及還原 |
 | v0.4.0 | 可選的 Codex 和 Gemini CLI 方案同步 |
 | v0.3.0 | 本機記事本、手動額度、右側雙圓環 |

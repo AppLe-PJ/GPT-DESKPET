@@ -72,6 +72,19 @@ def test_quota_dialog_zero_unknown_and_expiry(desktop, settings):
         desk.quotas.save_manual("openai", 101)
 
 
+@pytest.mark.parametrize("key", ["openai", "gemini"])
+def test_quota_dialog_fits_wrapped_help_in_both_modes(desktop, app, key):
+    form = QuotaDialog(key, desktop.quotas, desktop.notes)
+    form.show()
+    for mode in (0, 1, 0):
+        form.mode.setCurrentIndex(mode)
+        app.processEvents()
+        assert form.hint.height() >= form.hint.heightForWidth(form.hint.width())
+        assert form.value.isVisible() == (mode == 0)
+        assert form.submit.geometry().bottom() < form.height()
+    form.close()
+
+
 def test_corrupt_note_survives(tmp_path, settings, app):
     path = tmp_path / "unreadable"
     path.write_bytes(b"\xff\xfe")
