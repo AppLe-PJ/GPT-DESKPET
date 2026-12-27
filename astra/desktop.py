@@ -7,12 +7,14 @@ from .meters import Dock
 from .notebook import Notebook
 from .pet import Pet
 from .quota import Quotas
+from .transition import FoldTransition
 
 
 class Desktop:
     def __init__(self, settings, data):
         self.settings = settings
         self.pet = Pet(settings)
+        self.transition = FoldTransition()
         self.quotas = Quotas(settings)
         self.notes = Notebook(data / "note.txt", self.quotas)
         self.dock = Dock(self.quotas)
@@ -57,11 +59,14 @@ class Desktop:
         if not self.notes.close():
             return
         self.dock.at_edge(self.pet.geometry().center())
+        if self.pet.isVisible():
+            self.transition.shrink(self.pet, self.dock)
         self.pet.hide()
         self.settings.setValue("collapsed", True)
         self.pet.save_position()
 
     def restore(self):
+        self.transition.cancel()
         self.dock.hide()
         self.pet.show()
         self.settings.setValue("collapsed", False)

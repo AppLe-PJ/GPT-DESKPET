@@ -140,6 +140,8 @@ class Meter(QAbstractButton):
         self.hint = QLabel(self, FLOATING | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput)
         self.hint.setAttribute(Qt.WA_ShowWithoutActivating)
         self.hint.setTextFormat(Qt.PlainText)
+        self.hint.setWordWrap(True)
+        self.hint.setMaximumWidth(455)
         self.hint.setStyleSheet("background:#413452;color:#fffaff;padding:9px 13px;font-size:13px;")
         self.quotas.changed.connect(self.refresh)
         self.refresh()
@@ -156,7 +158,7 @@ class Meter(QAbstractButton):
         self.update()
 
     def show_hint(self):
-        self.hint.adjustSize()
+        self.hint.resize(self.hint.sizeHint())
         origin = self.mapToGlobal(QPoint())
         if self.compact:
             pos = origin + QPoint(-self.hint.width() - 7, (self.height() - self.hint.height()) // 2)

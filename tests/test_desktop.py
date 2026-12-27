@@ -79,3 +79,19 @@ def test_corrupt_note_survives(tmp_path, settings, app):
     assert notebook.editor.isReadOnly()
     notebook.close()
     assert path.read_bytes() == b"\xff\xfe"
+
+
+def test_restart_while_docked(app, settings, tmp_path):
+    first = Desktop(settings, tmp_path)
+    first.collapse()
+    assert first.transition.isVisible()
+    QTest.qWait(330)
+    assert not first.transition.isVisible()
+    first.dock.close()
+    second = Desktop(settings, tmp_path)
+    assert second.dock.isVisible() and not second.pet.isVisible()
+    second.dock.meters[1].click()
+    assert second.pet.isVisible()
+    second.pet.close()
+    first.quotas.shutdown()
+    second.quotas.shutdown()

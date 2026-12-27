@@ -121,6 +121,7 @@ class Pet(QWidget):
     def enterEvent(self, event):
         if not self.carrying:
             self.fold_button.show()
+            self.update()
 
     def leaveEvent(self, event):
         self.fold_button.hide()
@@ -153,6 +154,10 @@ class Pet(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
+        if self.fold_button.isVisible():
+            # On Windows, fully transparent pixels pass mouse events through to
+            # the desktop. Bridge the small gap from the horns to the button.
+            p.fillRect(self.width() // 2, 0, self.width() // 2, self.height() // 2, QColor(0, 0, 0, 1))
         side = self.width()
         bob = 0 if self.carrying else 1.8 * math.sin(self.frame_time * 2.2)
         p.translate(side / 2, side * 0.31 - self.lift + bob)

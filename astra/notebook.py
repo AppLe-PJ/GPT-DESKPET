@@ -158,7 +158,10 @@ class Notebook(QWidget):
 
     def flush(self):
         self.autosave.stop()
-        if not self.editor.document().isModified() or self.editor.isReadOnly():
+        if self.editor.isReadOnly():
+            return True
+        if not self.editor.document().isModified():
+            self.status.setText("已存於本機" if self.path.exists() else "自動儲存於本機")
             return True
         data = self.editor.toPlainText().encode("utf-8")
         file = QSaveFile(str(self.path))
