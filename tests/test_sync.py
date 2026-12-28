@@ -35,7 +35,7 @@ def test_reset_credit_summary_and_expiration(app):
     assert info == {"plan": "Pro", "points": "", "resets": 5, "expires": deadline}
     rows = providers.codex_limits(data)
     reading = quota.limits("Codex", rows, time(), "本機", info)
-    hint = QuotaHint()
+    hint = QuotaHint(None)
     hint.set_reading(reading)
     assert "5 張" in hint.text() and quota.stamp(deadline) in hint.text()
     assert reading.remaining == 97
@@ -105,13 +105,16 @@ def test_notifications_and_account_change(settings, app, monkeypatch):
         q.enable_auto("openai")
         feed = q.session.codex_message
         feed({"id": 1, "result": {}})
-        feed({"id": 2, "result": sample(17)})
+        first = sample(17)
+        first["rateLimits"]["secondary"] = {"usedPercent": 5, "windowDurationMins": 300}
+        feed({"id": 2, "result": first})
         feed({"method": "account/rateLimits/updated", "params": sample(98, "review")})
         assert q.read("openai").remaining == 83
         q.request("openai")
         feed({"method": "account/rateLimits/updated", "params": sample(30)})
         feed({"id": 3, "result": sample(20)})
         assert q.read("openai").remaining == 70
+        assert [row[1] for row in q.read("openai").rows] == [70, 95]
         q.request("openai")
         feed({"method": "account/updated", "params": {}})
         assert q.read("openai").remaining is None

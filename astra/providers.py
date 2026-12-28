@@ -164,6 +164,7 @@ class Fetch(QObject):
         self.sequence = 1
         self.pending = None
         self.info = {}
+        self.windows = {}
         self.process = QProcess(self)
         self.process.setStandardErrorFile(QProcess.nullDevice())
         self.process.started.connect(self.initialize)
@@ -263,6 +264,7 @@ class Fetch(QObject):
             # Drop data before asking again. Reject the previous in-flight reply.
             self.pending = None
             self.info = {}
+            self.windows.clear()
             self.invalidated.emit()
             self.poll()
             return
@@ -271,9 +273,11 @@ class Fetch(QObject):
             pool = codex_pool(params)
             if not pool:
                 return
-            rows = self.active(codex_limits(params))
-            if not rows:
+            if not self.active(codex_limits(params)):
                 return
+            # Omitted windows remain valid until reset. An explicit null removes a window.
+            self.windows.update(self.window_values(pool))
+            rows = self.active(codex_limits({"rateLimits": self.windows}))
             info = codex_info(params)
             for key, field in (("plan", "planType"), ("points", "credits")):
                 if field not in pool:
@@ -313,7 +317,23 @@ class Fetch(QObject):
             # A slower request must not roll back newer usage from this connection.
             rows = self.stream_rows
             self.stream_rows = None
+        else:
+            self.windows = self.window_values(codex_pool(result))
         self.accept(rows, info)
+
+    @staticmethod
+    def window_values(pool):
+        values = {}
+        for name in ("primary", "secondary"):
+            if name not in pool:
+                continue
+            window = pool[name]
+            if window is None:
+                values[name] = None
+            elif isinstance(window, dict) and _percent(window.get("usedPercent"), 100):
+                values[name] = {k: window[k] for k in ("usedPercent", "windowDurationMins", "resetsAt")
+                                if type(window.get(k)) in (int, float)}
+        return values
 
     @staticmethod
     def active(rows):
