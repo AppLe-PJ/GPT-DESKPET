@@ -15,7 +15,10 @@ from astra import browser
 GEMINI = "https://gemini.google.com/usage"
 CHAT = "https://gemini.google.com/app/demo"
 CODEX = "https://chatgpt.com/codex/settings/usage"
+CHATGPT = "https://chatgpt.com/"
 PAGES = {
+    CHATGPT: """<main><div role="menu"><div>使用額度來源：你的 Pro 方案</div>
+        <section>每週上限 剩餘 74%</section></div></main>""",
     CHAT: """<main><div class="conversation-container"><div class="markdown"><h2>用量限制</h2>
           <section class="usage-container">每週上限 已使用 96%</section></div></div></main>""",
     GEMINI: """<main><div><h1>用量限制</h1><span>PRO</span><p>剛才更新</p></div>
@@ -65,8 +68,11 @@ def check(context, folder):
     page.locator("#val").evaluate("el => el.textContent = '已使用 55%'")
     wait_for_reading(page, folder, "gemini", 45)
     page.goto(CODEX)
-    codex = wait_for_reading(page, folder, "openai", 93)
+    codex = wait_for_reading(page, folder, "codex", 93)
     assert codex["points"] == "123"
+    page.goto(CHATGPT)
+    wait_for_reading(page, folder, "chatgpt", 74)
+    assert browser.load(folder, "codex")["rows"][0]["remaining"] == 93
     print("Chromium extension, update, scope and native messaging passed")
 
 

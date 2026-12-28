@@ -32,6 +32,26 @@ def codex_pool(result):
     return pool if pool.get("limitId") in (None, "codex") else {}
 
 
+def reset_credits(result):
+    """Keep only the count and nearest known expiry. Never retain redemption IDs."""
+    summary = result.get("rateLimitResetCredits")
+    if not isinstance(summary, dict):
+        return {}
+    count = summary.get("availableCount")
+    if type(count) is not int or count < 0:
+        return {}
+    details = summary.get("credits")
+    expires = []
+    if count and isinstance(details, list):
+        for entry in details:
+            if not isinstance(entry, dict) or entry.get("status") != "available":
+                continue
+            at = entry.get("expiresAt")
+            if type(at) is int and 0 < at <= 32_503_680_000:
+                expires.append(at)
+    return {"resets": count, "expires": min(expires, default=0)}
+
+
 def codex_info(result):
     pool = codex_pool(result)
     credits = pool.get("credits") or {}
@@ -41,7 +61,7 @@ def codex_info(result):
     elif "." in points:
         points = points.rstrip("0").rstrip(".")
     plan = str(pool.get("planType", "")).title()
-    return {"plan": plan if plan in PLANS else "", "points": points}
+    return {"plan": plan if plan in PLANS else "", "points": points, **reset_credits(result)}
 
 
 def codex_limits(result):
@@ -130,14 +150,19 @@ def bundled_codex(root):
 
 
 class Fetch(QObject):
-    """One timed, asynchronous read. Never display untrusted CLI output or log credentials."""
+    """Bounded one-shot Gemini request or reusable, read-only Codex stdio session."""
 
     done = Signal(str, list, str, dict)
+    updated = Signal(str, list, dict)
+    invalidated = Signal()
 
     def __init__(self, key, parent=None):
         super().__init__(parent)
         self.key = key
         self.completed = False
+        self.ready = False
+        self.sequence = 1
+        self.pending = None
         self.info = {}
         self.process = QProcess(self)
         self.process.setStandardErrorFile(QProcess.nullDevice())
@@ -146,7 +171,7 @@ class Fetch(QObject):
         self.process.finished.connect(self.exited)
         self.process.errorOccurred.connect(self.failed)
         self.timeout = QTimer(self, interval=20000, singleShot=True)
-        self.timeout.timeout.connect(lambda: self.finish([], "連線逾時，請重新整理。"))
+        self.timeout.timeout.connect(lambda: self.fail("連線逾時", transient=True))
 
     def start(self):
         args = command(self.key)
@@ -187,7 +212,7 @@ class Fetch(QObject):
         if self.completed:
             return
         if not args:
-            self.failed()
+            self.fail("找不到 Codex CLI，請確認已安裝。" if self.key == "openai" else AUTH_HINTS[self.key])
             return
         self.process.start(args[0], args[1:])
 
@@ -207,41 +232,123 @@ class Fetch(QObject):
                 }
             )
 
+    def poll(self):
+        if self.completed or not self.ready or self.pending is not None:
+            return
+        self.sequence += 1
+        self.stream_rows = None
+        self.pending = self.sequence
+        self.timeout.start()
+        self.send({"id": self.pending, "method": "account/rateLimits/read", "params": {}})
+
     def lines(self):
-        while self.process.canReadLine() and not self.completed:
+        while not self.completed and self.process.canReadLine():
             try:
                 obj = json.loads(bytes(self.process.readLine()))
+                if not isinstance(obj, dict):
+                    continue
                 if self.key == "gemini":
-                    if not isinstance(obj, dict) or "buckets" not in obj:
-                        continue
-                    rows = gemini_limits(obj)
-                elif obj.get("id") == 1 and "result" in obj:
-                    self.send({"method": "initialized", "params": {}})
-                    self.send(
-                        {
-                            "id": 2,
-                            "method": "account/rateLimits/read",
-                            "params": {"excludeResetCreditDetails": True},
-                        }
-                    )
-                    continue
-                elif obj.get("id") == 2 and "result" in obj:
-                    rows = codex_limits(obj["result"])
-                    self.info = codex_info(obj["result"])
-                elif obj.get("id") in (1, 2) and "error" in obj:
-                    self.failed()
-                    return
+                    if "buckets" in obj:
+                        self.accept(gemini_limits(obj), {})
                 else:
-                    continue
-                active = [r for r in rows if not r[2] or r[2] > time()]
-                self.finish(active, "" if active else "未取得有效的方案限制。")
-            except (TypeError, ValueError, AttributeError, OSError, OverflowError):
+                    self.codex_message(obj)
+            except (TypeError, ValueError, AttributeError, OSError, OverflowError, RecursionError):
                 continue
 
-    def failed(self):
-        self.finish([], AUTH_HINTS[self.key])
+    def codex_message(self, obj):
+        if self.completed:
+            return
+        method = obj.get("method")
+        if method == "account/updated" and self.ready:
+            # Drop data before asking again. Reject the previous in-flight reply.
+            self.pending = None
+            self.info = {}
+            self.invalidated.emit()
+            self.poll()
+            return
+        if method == "account/rateLimits/updated" and self.ready:
+            params = obj.get("params") or {}
+            pool = codex_pool(params)
+            if not pool:
+                return
+            rows = self.active(codex_limits(params))
+            if not rows:
+                return
+            info = codex_info(params)
+            for key, field in (("plan", "planType"), ("points", "credits")):
+                if field not in pool:
+                    info[key] = self.info.get(key, "")
+            if "rateLimitResetCredits" not in params:
+                info.update({k: self.info[k] for k in ("resets", "expires") if k in self.info})
+            self.info = info
+            if self.pending is not None:
+                self.stream_rows = rows
+            self.updated.emit(self.key, rows, info)
+            return
+        expected = self.pending if self.ready else 1
+        if expected is None or obj.get("id") != expected:
+            return
+        if "error" in obj:
+            error = obj.get("error") or {}
+            message = str(error.get("message", "")).lower()
+            if any(word in message for word in (
+                "authentication", "unauthorized", "login", "sign in", "not logged",
+                "api key", "401", "403", "expired token", "invalid token", "unauthenticated",
+            )):
+                self.fail(AUTH_HINTS[self.key])
+            else:
+                self.fail("暫時無法讀取 Codex 額度", transient=True)
+            return
+        if not isinstance(obj.get("result"), dict):
+            return
+        if not self.ready:
+            self.ready = True
+            self.send({"method": "initialized", "params": {}})
+            self.poll()
+            return
+        result = obj["result"]
+        info = codex_info(result)
+        rows = codex_limits(result)
+        if self.stream_rows is not None:
+            # A slower request must not roll back newer usage from this connection.
+            rows = self.stream_rows
+            self.stream_rows = None
+        self.accept(rows, info)
 
-    def finish(self, rows, message):
+    @staticmethod
+    def active(rows):
+        return [row for row in rows if not row[2] or row[2] > time()]
+
+    def accept(self, rows, info):
+        rows = self.active(rows)
+        if not rows:
+            self.fail("未取得有效的方案限制。")
+            return
+        self.pending = None
+        self.timeout.stop()
+        self.info = info
+        if self.key != "openai":
+            self.stop()
+        self.done.emit(self.key, rows, "", info)
+
+    def failed(self, *_):
+        if self.completed:
+            return
+        if self.ready and self.pending is None:
+            # Some older servers exit after a reply. Restart on the next scheduled read.
+            self.stop()
+        elif self.key == "openai" and self.ready:
+            self.fail("Codex 連線中斷", transient=True)
+        else:
+            self.fail(AUTH_HINTS[self.key])
+
+    def fail(self, message, transient=False):
+        if self.completed:
+            return
+        self.stop()
+        self.done.emit(self.key, [], message, {"transient": transient})
+
+    def stop(self):
         if self.completed:
             return
         self.completed = True
@@ -251,11 +358,10 @@ class Fetch(QObject):
         if self.process.state() != QProcess.NotRunning:
             self.process.closeWriteChannel()
             self.timeout.singleShot(1500, self.process, self.process.kill)
-        self.done.emit(self.key, rows, message, self.info)
-        if self.process.state() == QProcess.NotRunning:
+        else:
             self.deleteLater()
 
-    def exited(self):
+    def exited(self, *_):
         self.lines()
         self.failed()
         self.deleteLater()

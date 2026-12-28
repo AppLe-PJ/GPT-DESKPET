@@ -55,7 +55,7 @@ def clean(packet):
 def store(packet, folder):
     packet = clean(packet)
     packet["at"] = int(time.time())
-    key = "gemini" if packet["product"] == "gemini" else "openai"
+    key = packet["product"]
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=folder, delete=False) as out:
         temp = Path(out.name)
@@ -67,12 +67,24 @@ def store(packet, folder):
 
 
 def load(folder, key):
+    """Keep each product separate. The 0.7 file is a read-only migration source."""
+    if key == "openai":
+        choices = (load(folder, "chatgpt"), load(folder, "codex"))
+        return max((p for p in choices if p), key=lambda p: p["at"], default=None)
+    if key not in PRODUCTS:
+        return None
+    packets = [_read(folder, key)]
+    if key != "gemini":
+        packets.append(_read(folder, "openai"))
+    return max((p for p in packets if p and p["product"] == key),
+               key=lambda p: p["at"], default=None)
+
+
+def _read(folder, key):
     try:
         with (folder / f"chrome-{key}.json").open("rb") as stream:
             raw = json.loads(stream.read(MAX_SIZE))
         packet = clean(raw)
-        if (packet["product"] == "gemini") != (key == "gemini"):
-            return None
         at = raw.get("at")
         if type(at) is int and 0 < at <= time.time() + 60:
             return dict(packet, at=at)
@@ -147,7 +159,7 @@ def uninstall(folder):
         import winreg
 
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, REGISTRY)
-    for name in ("chrome-host.json", "chrome-openai.json", "chrome-gemini.json"):
+    for name in ("chrome-host.json", "chrome-openai.json", "chrome-chatgpt.json", "chrome-codex.json", "chrome-gemini.json"):
         (folder / name).unlink(missing_ok=True)
 
 

@@ -7,8 +7,9 @@ function describe(state) {
   return state?.status === "failed" ? "未連接 Astra" : "尚未同步";
 }
 async function refresh() {
-  const states = await chrome.storage.session.get(["openai", "gemini"]);
-  for (const key of ["openai", "gemini"]) {
+  const products = ["chatgpt", "codex", "gemini"];
+  const states = await chrome.storage.session.get(products);
+  for (const key of products) {
     document.getElementById(key).textContent = describe(states[key]);
   }
 }

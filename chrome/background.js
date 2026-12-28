@@ -14,7 +14,7 @@ chrome.runtime.onMessage.addListener((packet, sender, reply) => {
   chrome.runtime.sendNativeMessage(host, packet, result => {
     const failed = chrome.runtime.lastError || !result?.ok;
     const state = {status: failed ? "failed" : "synced", at: Date.now()};
-    chrome.storage.session.set({[product === "gemini" ? "gemini" : "openai"]: state});
+    chrome.storage.session.set({[product]: state});
     reply(state);
   });
   return true;

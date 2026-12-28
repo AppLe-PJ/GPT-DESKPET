@@ -52,6 +52,8 @@ class QuotaDialog(QDialog):
         layout.addWidget(heading)
         self.mode = QComboBox()
         self.mode.addItems([f"{SERVICES[key]} 網頁 · Chrome", f"{AUTO[key]} · 本機同步"])
+        if key == "openai":
+            self.mode.addItem("Codex 網頁 · Chrome")
         self.mode.setAccessibleName("額度來源")
         layout.addWidget(self.mode)
         self.hint = QLabel()
@@ -75,7 +77,8 @@ class QuotaDialog(QDialog):
         buttons.addWidget(cancel)
         buttons.addWidget(self.submit)
         layout.addLayout(buttons)
-        self.mode.setCurrentIndex(int(quotas.prefer_local(key)))
+        web_mode = 2 if quotas.web_product(key) == "codex" else 0
+        self.mode.setCurrentIndex(1 if quotas.prefer_local(key) else web_mode)
         self.mode.currentIndexChanged.connect(self.change_mode)
         self.change_mode()
 
@@ -88,8 +91,8 @@ class QuotaDialog(QDialog):
             self.submit.setText("同步額度")
             if self.key == "openai":
                 self.hint.setText(
-                    "透過已登入的 Codex 每 5 分鐘讀取方案上限與點數。若桌面版沒有附帶連線工具，"
-                    "請安裝 Codex CLI，並以同一個 ChatGPT 帳號登入。"
+                    "用已登入的 Codex 接收額度通知，每分鐘核對一次，閒置時每 5 分鐘核對。"
+                    "指向圓環可查看各項上限、點數和重置券。若找不到工具，請安裝 Codex CLI 並登入。"
                 )
             else:
                 self.hint.setText(
@@ -150,7 +153,8 @@ class QuotaDialog(QDialog):
                     return
                 self.change_mode()
                 return
-            self.quotas.use_browser(self.key)
+            product = "codex" if self.mode.currentIndex() == 2 else "chatgpt"
+            self.quotas.use_browser(self.key, product)
         self.accept()
 
 
@@ -177,6 +181,9 @@ class QuotaHint(QWidget):
         ]
         if item.points:
             self.lines.append(("點數", f"{item.points} 點數", ""))
+        if item.resets is not None:
+            sub = f"最近到期　{stamp(item.expires)}" if item.expires else ""
+            self.lines.append(("重置券", f"{item.resets} 張", sub))
         if not self.lines:
             self.heading += "　" + item.label
         self.update()
@@ -193,6 +200,8 @@ class QuotaHint(QWidget):
         height = 68
         for name, value, sub in self.lines:
             width = max(width, metrics.horizontalAdvance(name + value) + 32)
+            if sub:
+                width = max(width, QFontMetrics(self.small).horizontalAdvance(sub))
             height += 29 + (19 if sub else 0)
         return QSize(max(234, width + 36), height)
 
@@ -258,6 +267,7 @@ class Meter(QAbstractButton):
 
     def enterEvent(self, event):
         super().enterEvent(event)
+        self.quotas.viewed(self.key)
         self.show_hint()
         self.update()
 
@@ -286,7 +296,8 @@ class Meter(QAbstractButton):
         value = self.reading.remaining
         if value is not None and value > 0:
             color = "#313131" if hover else "#626262"
-            p.setPen(QPen(QColor(color), 2.75, Qt.SolidLine, Qt.RoundCap))
+            style = Qt.DashLine if self.reading.stale else Qt.SolidLine
+            p.setPen(QPen(QColor(color), 2.75, style, Qt.RoundCap))
             p.drawArc(ring, 90 * 16, -round(360 * 16 * value / 100))
         elif value is None:
             p.setPen(QPen(QColor("#929292"), 1.5, Qt.DotLine))

@@ -53,6 +53,7 @@ class Desktop:
         if self.notes.isVisible():
             self.notes.close()
         else:
+            self.quotas.viewed("openai")
             self.notes.present(self.pet.geometry())
 
     def collapse(self):
