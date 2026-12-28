@@ -6,11 +6,11 @@ from PySide6.QtGui import QGuiApplication
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 FLOATING = Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
 MENU_STYLE = """
-QMenu {background: #fffaff; color: #483657; border: 1px solid #ddd1e7;
+QMenu {background: #ffffff; color: #363636; border: 1px solid #d9d9d9;
        padding: 5px; font-size: 14px;}
 QMenu::item {padding: 6px 19px; border-radius: 5px;}
-QMenu::item:selected {background: #eee3fb; color: #603b8a;}
-QMenu::separator {height: 1px; background: #e7daef; margin: 4px 6px;}
+QMenu::item:selected {background: #ededed; color: #222222;}
+QMenu::separator {height: 1px; background: #e4e4e4; margin: 4px 6px;}
 """
 
 

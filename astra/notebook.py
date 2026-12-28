@@ -4,7 +4,6 @@ from PySide6.QtCore import QIODevice, QPoint, QRectF, QSaveFile, Qt, QTimer, Sig
 from PySide6.QtGui import (
     QColor,
     QKeySequence,
-    QLinearGradient,
     QPainter,
     QPen,
     QShortcut,
@@ -19,27 +18,26 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .appearance import Sparkle, WindowButton
 from .common import FLOATING, clamp, screen_rect
 from .meters import Meter, QuotaDialog
 from .quota import SERVICES
 
 STYLE = """
-QLabel {color:#6e5c81; background: transparent;}
-#name {font: bold 25px Georgia, serif; color:#442e60;}
-#stars {font-size: 24px; color:#9269c8;}
-#subtitle {font-size:14px; font-weight:600; color:#78589a}
-#status, #count {font-size:12px; color:#786a85;}
-QPlainTextEdit {color:#40334f; background:#fffefd; border:1px solid #e9e1ef;
-                border-radius:15px; padding:9px; font-size:15px; selection-background-color:#916dc4;}
-QPlainTextEdit:focus {border:1px solid #d5c2ee;}
-QPushButton {border:none; padding:4px 6px; border-radius:8px; color:#644981;
-             background: transparent; font-size:13px;}
-QPushButton:hover, QPushButton:focus {background:#e8dcf7;}
-QPushButton#close {font-size:21px; padding:0;}
-QPushButton#fold {background: #e8def5; color:#634388;}
-QPushButton#fold:hover {background: #ddd0f2;}
+QLabel {color:#343434; background: transparent;}
+#name {font-size:26px; font-weight:800; color:#262626;}
+#subtitle {font-size:15px; color:#555555;}
+#status, #count {font-size:13px; color:#616161;}
+QPlainTextEdit {color:#303030; background:white; border:1px solid #dedede;
+                border-radius:15px; padding:10px; font-size:16px;
+                selection-background-color:#525252; selection-color:white;}
+QPlainTextEdit:focus {border:1px solid #bcbcbc;}
+QPushButton {border:none; padding:5px 8px; border-radius:8px; color:#353535;
+             background:transparent; font-size:14px;}
+QPushButton:hover, QPushButton:focus {background:#e7e7e7;}
+QPushButton:disabled {color:#757575;}
 QScrollBar:vertical {width:6px; margin:8px 0; background:transparent;}
-QScrollBar::handle:vertical {min-height:20px; background:#dfd2ef; border-radius:3px;}
+QScrollBar::handle:vertical {min-height:20px; background:#c5c5c5; border-radius:3px;}
 QScrollBar::add-line, QScrollBar::sub-line {height:0;}
 """
 
@@ -60,20 +58,18 @@ class Notebook(QWidget):
         layout.setSpacing(12)
         header = QHBoxLayout()
         header.setSpacing(7)
-        for name, text in (("stars", "✦"), ("name", "Astra"), ("subtitle", "隨手記")):
+        header.addWidget(Sparkle())
+        for name, text in (("name", "Astra"), ("subtitle", "隨手記")):
             label = QLabel(text)
+            label.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
             label.setObjectName(name)
             header.addWidget(label)
         header.addStretch()
-        fold = QPushButton("收起  ›")
-        fold.setObjectName("fold")
-        fold.setFixedSize(62, 28)
+        fold = WindowButton("fold")
         fold.setToolTip("縮到螢幕右側")
         fold.clicked.connect(self.fold)
         header.addWidget(fold)
-        close = QPushButton("×")
-        close.setObjectName("close")
-        close.setFixedSize(28, 28)
+        close = WindowButton("close")
         close.setToolTip("關閉記事本  Esc")
         close.clicked.connect(self.close)
         header.addWidget(close)
@@ -130,14 +126,10 @@ class Notebook(QWidget):
         rect = QRectF(self.rect()).adjusted(7, 5, -7, -9)
         for i in range(6, 0, -1):
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(56, 30, 85, 5 + (6 - i)))
+            p.setBrush(QColor(0, 0, 0, 4 + (6 - i)))
             p.drawRoundedRect(rect.adjusted(-i, 2 - i, i, 2 + i), 23 + i, 23 + i)
-        gradient = QLinearGradient(0, 0, self.width() * 0.5, self.height())
-        gradient.setColorAt(0, QColor("#f2e9ff"))
-        gradient.setColorAt(0.52, QColor("#faf8ff"))
-        gradient.setColorAt(1, QColor("#f9f5fc"))
-        p.setPen(QPen(QColor("#d0bde7"), 1))
-        p.setBrush(gradient)
+        p.setPen(QPen(QColor("#cccccc"), 1))
+        p.setBrush(QColor("#f7f7f7"))
         p.drawRoundedRect(rect, 23, 23)
 
     def configure(self, meter):

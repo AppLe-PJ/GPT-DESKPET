@@ -7,3 +7,8 @@ the application for debugging modifications to those libraries. The licenses are
 - [Python license](https://docs.python.org/3/license.html)
 - [PyInstaller bootloader exception](https://pyinstaller.org/en/stable/license.html) for builds made with PyInstaller
 - OpenAI and Gemini marks from LobeHub under the MIT license (see assets/icons/LICENSE).
+- [Huninn](https://github.com/google/fonts/tree/main/ofl/huninn) (粉圓) and
+  [Nunito](https://github.com/google/fonts/tree/main/ofl/nunito) are bundled under the
+  SIL Open Font License 1.1. See assets/fonts/Huninn-OFL.txt and assets/fonts/Nunito-OFL.txt.
+  The Nunito files are static instances at weights 500, 700 and 800 from the Google Fonts
+  variable font, created with fontTools varLib.instancer and updated style names.

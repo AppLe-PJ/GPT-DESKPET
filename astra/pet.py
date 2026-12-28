@@ -6,8 +6,9 @@ from time import monotonic
 
 from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QWidget
+from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
+from .appearance import WindowButton
 from .behavior import DIZZY, LINES, Shake, reaction
 from .common import ASSETS, FLOATING, MENU_STYLE, clamp, screen_rect
 
@@ -35,7 +36,7 @@ class Speech(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
         box = QRectF(2, 2 if self.above else 11, self.width() - 4, 42)
         outline = QPainterPath()
         outline.addRoundedRect(box, 18, 18)
@@ -45,10 +46,10 @@ class Speech(QWidget):
         tip.lineTo(self.tip, y + (8 if self.above else -8))
         tip.lineTo(self.tip + 8, y)
         tip.closeSubpath()
-        p.setPen(QPen(QColor("#b8a1d6"), 1.5))
-        p.setBrush(QColor("#fffaff"))
+        p.setPen(QPen(QColor("#bdbdbd"), 1.25))
+        p.setBrush(QColor("#ffffff"))
         p.drawPath(outline.united(tip))
-        p.setPen(QColor("#493954"))
+        p.setPen(QColor("#333333"))
         p.drawText(box, Qt.AlignCenter, self.text)
 
 
@@ -87,14 +88,7 @@ class Pet(QWidget):
         self.click.timeout.connect(self.react)
         self.rest = QTimer(self, singleShot=True, interval=3200)
         self.rest.timeout.connect(self.relax)
-        self.fold_button = QPushButton("›", self)
-        self.fold_button.setFixedSize(26, 26)
-        self.fold_button.setStyleSheet("""
-            QPushButton {background:#fffbff; color:#614278; font-size:21px;
-                border:1px solid #c7addf; border-radius:13px;}
-            QPushButton:hover {background:#e9d9fc;}
-        """)
-        self.fold_button.setCursor(Qt.PointingHandCursor)
+        self.fold_button = WindowButton("floatFold", self)
         self.fold_button.setToolTip("收起到右側")
         self.fold_button.clicked.connect(self.fold)
         self.fold_button.hide()

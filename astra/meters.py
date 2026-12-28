@@ -6,7 +6,6 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
-    QComboBox,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -18,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import browser
+from .appearance import SourcePicker
 from .common import ASSETS, FLOATING, MENU_STYLE, clamp, screen_rect
 from .providers import AUTO
 from .quota import SERVICES, percent, stamp
@@ -28,6 +28,12 @@ QLabel {color: #505050;}
 QComboBox {
   color: #333; background: white; border: 1px solid #d9d9d9;
   padding: 7px; border-radius: 8px; min-height: 20px;
+}
+QComboBox::drop-down {border: 0; width: 28px;}
+QComboBox::down-arrow {image: none;}
+QComboBox QAbstractItemView {
+  color: #303030; background: white;
+  selection-background-color: #e5e5e5; selection-color: #222222;
 }
 QPushButton {color: #424242; background: #eaeaea; border: none;
              padding: 8px 12px; border-radius: 8px;}
@@ -50,7 +56,7 @@ class QuotaDialog(QDialog):
         heading = QLabel("額度來源")
         heading.setStyleSheet("font-weight: bold; font-size: 18px;")
         layout.addWidget(heading)
-        self.mode = QComboBox()
+        self.mode = SourcePicker()
         self.mode.addItems([f"{SERVICES[key]} 網頁 · Chrome", f"{AUTO[key]} · 本機同步"])
         if key == "openai":
             self.mode.addItem("Codex 網頁 · Chrome")
@@ -166,11 +172,11 @@ class QuotaHint(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.normal = QFont(self.font())
-        self.normal.setPixelSize(14)
+        self.normal.setPixelSize(15)
         self.bold = QFont(self.normal)
-        self.bold.setWeight(QFont.DemiBold)
+        self.bold.setWeight(QFont.Bold)
         self.small = QFont(self.font())
-        self.small.setPixelSize(12)
+        self.small.setPixelSize(13)
 
     def set_reading(self, item):
         self.heading = item.title + (f"  ·  {item.plan} 方案" if item.plan else "")
@@ -207,7 +213,7 @@ class QuotaHint(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
         p.setBrush(QColor("#ffffff"))
         p.setPen(QPen(QColor("#d2d2d2"), 1))
         p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 15, 15)
@@ -282,7 +288,7 @@ class Meter(QAbstractButton):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
         hover = self.underMouse() or self.hasFocus()
         if not self.compact:
             p.setPen(QPen(QColor("#b0b0b0" if hover else "#dedede"), 1))
@@ -306,13 +312,13 @@ class Meter(QAbstractButton):
         if self.compact:
             return
         font = QFont(self.font())
-        font.setPixelSize(14)
-        font.setWeight(QFont.DemiBold)
+        font.setPixelSize(15)
+        font.setWeight(QFont.Bold)
         p.setFont(font)
         p.setPen(QColor("#333333"))
         p.drawText(62, 29, self.reading.title)
         font.setPixelSize(13)
-        font.setWeight(QFont.Normal)
+        font.setWeight(QFont.Medium)
         p.setFont(font)
         p.setPen(QColor("#636363"))
         if p.fontMetrics().horizontalAdvance(self.reading.label) > self.width() - 68:

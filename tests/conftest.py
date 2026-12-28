@@ -6,12 +6,14 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
+from astra.appearance import configure_fonts
 from astra.pet import Pet
 
 
 @pytest.fixture(scope="session")
 def app():
     instance = QApplication.instance() or QApplication([])
+    configure_fonts(instance)
     instance.setQuitOnLastWindowClosed(False)
     return instance
 

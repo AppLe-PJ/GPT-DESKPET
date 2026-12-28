@@ -3,10 +3,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QLockFile, QSettings, QStandardPaths, QTimer
-from PySide6.QtGui import QFont, QIcon
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from . import browser
+from .appearance import configure_fonts
 from .common import ASSETS
 from .desktop import Desktop
 
@@ -20,10 +21,12 @@ def smoke(app, desktop):
         desktop.show_notes()
         desktop.notes.editor.insertPlainText("Astra 測試")
         app.processEvents()
+        grayscale = desktop.notes.grab().toImage().allGray()
         desktop.collapse()
         app.processEvents()
         ok = (
-            desktop.dock.isVisible()
+            grayscale
+            and desktop.dock.isVisible()
             and all(m.logo.isValid() for m in desktop.dock.meters)
             and desktop.notes.path.read_text(encoding="utf-8") == "Astra 測試"
             and Path(__file__).with_name("gemini.mjs").exists()
@@ -47,11 +50,10 @@ def main():
     app.setApplicationName("Astra")
     app.setOrganizationName("GPT-DESKPET")
     app.setWindowIcon(QIcon(str(ASSETS / "astra" / "idle.png")))
-    font = QFont()
-    font.setFamilies(["Microsoft JhengHei UI", "Noto Sans CJK TC", "PingFang TC", "sans-serif"])
-    font.setPixelSize(14)
-    app.setFont(font)
+    fonts_ready = configure_fonts(app)
     if "--smoke-test" in sys.argv:
+        if not fonts_ready:
+            return 1
         with TemporaryDirectory() as folder:
             return run(app, Path(folder), testing=True)
     data = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))
