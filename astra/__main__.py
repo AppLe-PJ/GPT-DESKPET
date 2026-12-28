@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,7 +15,7 @@ from .desktop import Desktop
 
 def smoke(app, desktop):
     """Check the actual GUI executable, deliberately isolated from the user's notes."""
-    ok = False
+    code = 1
     try:
         desktop.pet.react()
         app.processEvents()
@@ -25,16 +26,16 @@ def smoke(app, desktop):
         desktop.collapse()
         app.processEvents()
         ok = (
-            grayscale
-            and desktop.dock.isVisible()
+            desktop.dock.isVisible()
             and all(m.logo.isValid() for m in desktop.dock.meters)
             and desktop.notes.path.read_text(encoding="utf-8") == "Astra 測試"
             and Path(__file__).with_name("gemini.mjs").exists()
         )
         desktop.restore()
-        ok = ok and desktop.pet.isVisible()
+        if ok and desktop.pet.isVisible():
+            code = 0 if grayscale else 3
     finally:
-        app.exit(0 if ok else 1)
+        app.exit(code)
 
 
 def run(app, data, testing=False):
@@ -46,6 +47,10 @@ def run(app, data, testing=False):
 
 
 def main():
+    if sys.platform == "win32":
+        # Qt's native Windows rasterizer can still use ClearType on translucent windows.
+        # FreeType honors NoSubpixelAntialias for the app without changing system settings.
+        os.environ.setdefault("QT_QPA_PLATFORM", "windows:fontengine=freetype")
     app = QApplication(sys.argv)
     app.setApplicationName("Astra")
     app.setOrganizationName("GPT-DESKPET")
@@ -53,7 +58,7 @@ def main():
     fonts_ready = configure_fonts(app)
     if "--smoke-test" in sys.argv:
         if not fonts_ready:
-            return 1
+            return 2
         with TemporaryDirectory() as folder:
             return run(app, Path(folder), testing=True)
     data = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))

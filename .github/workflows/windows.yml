@@ -25,10 +25,15 @@ jobs:
       - run: python tools/package.py
       - name: Launch and check the packaged Windows app
         shell: pwsh
+        env:
+          QT_SCALE_FACTOR: '1.25'
         run: |
           $app = Start-Process -FilePath "dist\Astra\Astra.exe" -ArgumentList "--smoke-test" -PassThru
           if (-not $app.WaitForExit(45000)) { throw "Astra did not exit in time" }
-          if ($app.ExitCode -ne 0) { throw "Astra returned $($app.ExitCode)" }
+          if ($app.ExitCode -ne 0) {
+            Write-Output "::error::Astra returned $($app.ExitCode) (1 = desktop, 2 = bundled fonts, 3 = grayscale rendering)"
+            exit 1
+          }
           Copy-Item README.md dist\Astra
       - run: python -m pip install playwright==1.56.0
       - run: python -m playwright install chromium --no-shell
