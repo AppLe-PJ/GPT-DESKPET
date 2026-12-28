@@ -1,0 +1,73 @@
+name: Publish tested Astra v0.8.0
+on:
+  push:
+    branches: [release/astra-v0.8.0]
+    paths: ['.github/workflows/publish-astra-080.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'AppLe-PJ/GPT-DESKPET' && github.event.before == 'f2df5adbd1a1318cd8dfdba69d0ac51887d80e50'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_REPO: AppLe-PJ/GPT-DESKPET
+      TARGET: 'f2df5adbd1a1318cd8dfdba69d0ac51887d80e50'
+      RUN_ID: '52262526449'
+    steps:
+      - name: Check the exact successful Windows run and main revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg sha "$TARGET" '
+            .conclusion == "success" and .head_sha == $sha and .head_branch == "main"
+            and .event == "push" and .path == ".github/workflows/windows.yml"'
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$TARGET"
+          refs="$(gh api "repos/$GH_REPO/git/matching-refs/tags/v0.8.0")"
+          jq -e 'all(.[]; .ref != "refs/tags/v0.8.0")' <<< "$refs"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: Astra-Windows-x64
+          path: Astra
+          github-token: ${{ github.token }}
+          run-id: '52262526449'
+      - name: Check and compress the tested files
+        run: |
+          set -euo pipefail
+          test -s Astra/Astra.exe
+          test -s Astra/_internal/bridge/AstraBridge.exe
+          test -s Astra/_internal/assets/astra/idle.png
+          test -s Astra/README.md
+          jq -e '.version == "0.8.0"' Astra/Chrome/manifest.json
+          zip -qr Astra-Windows-x64.zip Astra
+          unzip -tq Astra-Windows-x64.zip
+          sha256sum Astra-Windows-x64.zip
+          cat > notes.md <<'RELEASE'
+          ## Astra v0.8.0 · 白龍娘的額度提醒
+          
+          - Codex 本機連線收到額度通知後立即更新。平常約每分鐘核對，Windows 閒置滿 5 分鐘後改為每 5 分鐘。
+          - 移到本機 Codex 圓環或開啟隨手記時，資料滿 15 秒就會提前核對。其他裝置的用量可能要等下次查詢才會出現。
+          - 暫時斷線會標出上次成功時間，最多保留 30 分鐘。已重設的數字會隱藏。
+          - 服務有提供資料時，提示框會列出重置券張數與最近到期時間。桌寵不會使用重置券。
+          - ChatGPT 與 Codex 網頁額度分開保存。Gemini 保留網頁和 CLI 兩種來源。
+          
+          ## Windows 10／11 x64
+          
+          先退出舊版。下載下方的 **Astra-Windows-x64.zip**，完整解壓縮至新資料夾，執行 **Astra.exe**。雙擊白龍娘並點左側額度卡，選「Codex · 本機同步」及「同步額度」。已連接 Chrome 的使用者請至 chrome://extensions 重新載入 Astra，並重新整理用量頁。
+          
+          此為未簽章的可攜版。自動測試使用模擬帳號資料，不會存取個人帳號。
+
+          [Windows 測試與建置](https://github.com/AppLe-PJ/GPT-DESKPET/actions/runs/52262526449)
+          RELEASE
+      - name: Publish at the tested SHA and verify the public download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create v0.8.0 Astra-Windows-x64.zip --target "$TARGET" --title "Astra v0.8.0" --notes-file notes.md
+          test "$(gh api "repos/$GH_REPO/commits/v0.8.0" --jq .sha)" = "$TARGET"
+          curl --retry 4 --retry-all-errors -fsSL "https://github.com/$GH_REPO/releases/download/v0.8.0/Astra-Windows-x64.zip" -o verify.zip
+          cmp Astra-Windows-x64.zip verify.zip
+          unzip -tq verify.zip
