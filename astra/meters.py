@@ -75,7 +75,7 @@ class QuotaDialog(QDialog):
         buttons.addWidget(cancel)
         buttons.addWidget(self.submit)
         layout.addLayout(buttons)
-        self.mode.setCurrentIndex(int(quotas.is_auto(key) or quotas.read(key).subtitle == "連接 Codex"))
+        self.mode.setCurrentIndex(int(quotas.prefer_local(key)))
         self.mode.currentIndexChanged.connect(self.change_mode)
         self.change_mode()
 

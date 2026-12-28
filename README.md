@@ -8,9 +8,9 @@ Astra 會待在桌面最上層。可以拖著她到處走、跟她說話，也�
 
 [下載最新 Windows 版](https://github.com/AppLe-PJ/GPT-DESKPET/releases/latest/download/Astra-Windows-x64.zip) · [歷史版本](https://github.com/AppLe-PJ/GPT-DESKPET/tags)
 
-1. 完整解壓縮 `Astra-Windows-x64.zip`。不要把 `Astra.exe` 和 `_internal` 資料夾分開。
+1. 完整解壓縮 `Astra-Windows-x64.zip`。請將 `Astra.exe`、`Chrome` 與 `_internal` 保留在同一資料夾。
 2. 執行 `Astra.exe`，首次啟動會出現在桌面右下方。不需另外安裝 Python。此版本未使用程式碼簽章。
-3. 雙擊桌寵，按 ChatGPT 或 Gemini 卡片選擇額度來源。沒有設定時顯示虛線圈。
+3. 雙擊桌寵，按 Codex 或 Gemini 卡片選擇額度來源。沒有設定時顯示虛線圈。
 
 | 操作 | 效果 |
 | --- | --- |
@@ -27,23 +27,42 @@ Astra 會待在桌面最上層。可以拖著她到處走、跟她說話，也�
 
 ## 桌面畫面
 
-雙擊 Astra 可在旁邊開啟隨手記。以下畫面的百分比皆為手動輸入的示例。
+雙擊 Astra 可在旁邊開啟隨手記。下圖使用測試資料示範。
 
 ![Astra 和隨手記](docs/Astra-notes.png)
 
 收起後兩個圖示和圓環會併入右側的灰階膠囊。滑鼠移到圖示上，圓角提示框才會顯示數字。
 
-![收起狀態](docs/Astra-compact.png) ![滑鼠移到 Gemini 圖示上](docs/Astra-dock.png)
+![收起狀態](docs/Astra-compact.png)
+
+![Codex 提示框](docs/Astra-codex.png) ![Gemini 提示框](docs/Astra-dock.png)
 
 ## 方案剩餘額度
 
-- **ChatGPT 與 Gemini 對話方案** 預設手動填寫剩餘百分比，可另填重設時間。程式不會推估你的對話次數。記錄過期後顯示「待更新」。
-- **Codex 自動同步** 需要安裝 Codex CLI，使用 ChatGPT 帳號登入，並確定在終端機執行 `codex --version` 能找到它。Astra 透過 `codex app-server` 的 `account/rateLimits/read` 讀取回傳的時段及每週限制。
-- **Gemini CLI 自動同步** 需要 Node.js 22 或以上，以及以 Google 帳號登入的 Gemini CLI。若 CLI 沒有獨立核心模組，執行 `npm install -g @google/gemini-cli-core@0.74.1` 再同步。這是透過 CLI 核心查詢的 Code Assist 各模型限制，介面可能隨版本變動。
+雙擊 Astra 再點額度卡即可選擇資料來源。圓環呈現各項有效上限中最低的剩餘百分比。滑鼠移上會列出各項數值、重設時間及最後更新時間。多個來源不會混算。虛線圈表示尚未取得可用的額度，實心底圈沒有深色弧線則表示剩餘 0%。
 
-CLI 的額度和網頁版聊天額度、API 點數分開計算。點卡片選「自動」再按「同步額度」，每五分鐘更新一次。多項限制以最低的剩餘比例畫圓環，滑鼠移上可看各項比例。未登入或查詢失敗時顯示「未取得」，不會以零代替。可隨時切回手動。
+### 連接 Codex 桌面版
 
-Astra 不要求你貼上密碼、Cookie 或 API 金鑰。只有選用自動模式時，才會讓本機對應的 CLI 或其 SDK 使用既有登入狀態向服務商查詢。過程不送出對話，不把筆記傳給 CLI。
+1. 在本機 Codex 登入你的 ChatGPT 帳號。按左邊的卡片，選「Codex · 本機同步」，按「同步額度」。
+2. Astra 先尋找已安裝的 Codex CLI，找不到時會嘗試 Windows 桌面版附帶的工具。若仍顯示「未取得」，請安裝 Codex CLI 並以相同帳號登入，確認終端機可執行 `codex --version` 後再同步。
+3. Astra 每 5 分鐘透過 `codex app-server` 的 `account/rateLimits/read` 讀取方案。只列出服務回傳的上限與重設時間。另有點數時獨立顯示，點數不會改變圓環。
+
+Codex 方案限制與一般 ChatGPT 聊天限制分開計算。如果選擇「ChatGPT 網頁 · Chrome」，則只會顯示網頁用量面板實際提供的百分比。介面沒有數字時會顯示等待狀態。
+
+### 連接 Gemini 網頁版
+
+1. 在 Astra 的 Gemini 卡片選「Gemini 網頁 · Chrome」，按「連接 Chrome」，然後按「複製擴充功能資料夾路徑」。
+2. 在 Chrome 網址列輸入 `chrome://extensions`，開啟「開發人員模式」，按「載入未封裝項目」。將剛才的路徑貼到資料夾選擇視窗並選取。回到 Astra 按「套用」。
+3. 重新整理已登入的 Gemini 分頁，打開「用量限制」。Astra 會把「已使用」換算成「剩餘」，分別列出目前用量和每週上限。例如已使用 18% 會顯示剩餘 82%。
+4. 網頁有變動時會自動同步。在專用的 Gemini 用量分頁點選 Chrome 工具列上的 Astra，可立即讀取。符合條件的頁面還能勾選「背景每 5 分鐘重整這個用量分頁」。這只對該分頁有效，且只在背景、網址包含 usage、找到用量且沒有輸入表單時重整。Chrome 休眠可能延後更新。
+
+擴充功能只能讀取已呈現的用量。關閉分頁後會保留最後一次同步值，超過一小時或到達重設時間後會停用過期數據。若無法辨認面板，請檢查擴充功能是否已啟用、重新整理用量頁，再點擴充功能的「讀取目前分頁」。網站改版或其他語言可能影響辨識。目前優先支援繁體中文。多個帳號共用時，每個服務只保留最近一次同步的數值。
+
+### 其他來源及隱私
+
+- **Gemini CLI** 可改選「Gemini CLI · 本機同步」。需要 Node.js 22 以上、以 Google 帳號登入的 Gemini CLI 及核心套件。若缺少核心模組，可執行 `npm install -g @google/gemini-cli-core@0.74.1`。這些是 Code Assist 各模型的限制，每 5 分鐘更新，和 Gemini 網頁方案分開。
+- **本機資料** 保留在 `%LOCALAPPDATA%\GPT-DESKPET\Astra`。網頁同步只儲存來源、方案、額度項目、百分比、點數和時間，使用原生訊息傳輸，不開網路連接埠。擴充功能僅匹配 `gemini.google.com` 及 `chatgpt.com`，不要求 Cookie 權限，不傳送對話或筆記。CLI 同步採用工具既有的登入狀態。
+- **解除 Chrome 連接** 可在額度卡選 Chrome 後按「中斷連接」。這會移除目前使用者的 `HKCU\Software\Google\Chrome\NativeMessagingHosts\org.gptdeskpet.astra` 登記及兩個網站的快取。到 `chrome://extensions` 可移除擴充功能。更新 Astra 後請到同一頁重新載入擴充功能。
 
 ## 開發
 
@@ -60,16 +79,18 @@ py -m venv .venv
 ```console
 python -m pip install pytest pyinstaller pillow
 python -m pytest -q
+node --test tests/readings.test.cjs
 python -m astra --smoke-test
 python tools/package.py
 ```
 
-沒有顯示器的 Linux 環境可為啟動測試設定 `QT_QPA_PLATFORM=offscreen`。Windows 建置輸出為 `dist/Astra`。GitHub Actions 會在 Windows 跑測試並啟動打包好的程式，正式的版本標籤通過檢查後才會上傳 ZIP 至 Releases。
+沒有顯示器的 Linux 環境可為啟動測試設定 `QT_QPA_PLATFORM=offscreen`。Chrome 本機連接功能需使用打包後的 Windows 版本。Windows 建置輸出為 `dist/Astra`。GitHub Actions 在 Windows 啟動打包好的程式，並以獨立 Chromium 設定檔和模擬用量頁檢查擴充功能，正式的版本標籤通過檢查後才會上傳 ZIP 至 Releases。
 
 ## 版本紀錄
 
 | 版本 | 功能 |
 | --- | --- |
+| v0.7.0 | 本機 Codex 點數與方案、Chrome 用量同步、分項重設時間，移除手動百分比 |
 | v0.6.0 | 灰階膠囊、圓角提示框及單色額度卡 |
 | v0.5.1 | 修正額度來源切換後說明文字被截斷的問題 |
 | v0.5.0 | Windows 免安裝版、右側收納動畫及還原 |

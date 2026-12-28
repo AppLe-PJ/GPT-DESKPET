@@ -6,6 +6,7 @@ from PySide6.QtCore import QLockFile, QSettings, QStandardPaths, QTimer
 from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from . import browser
 from .common import ASSETS
 from .desktop import Desktop
 
@@ -60,6 +61,12 @@ def main():
     if not lock.tryLock(0):
         QMessageBox.information(None, "Astra", "Astra 已經在桌面上囉。")
         return 1
+    if getattr(sys, "frozen", False) and browser.registered(data):
+        # Keep the previously enabled host pointed at the current portable installation.
+        try:
+            browser.install(data)
+        except OSError:
+            QMessageBox.warning(app.activeWindow(), "Chrome", "無法更新 Chrome 連線，請確認解壓縮完整。")
     return run(app, data)
 
 

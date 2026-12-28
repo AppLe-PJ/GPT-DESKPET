@@ -3,6 +3,7 @@
 import os
 import sys
 import time
+import traceback
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -95,4 +96,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as error:
+        trace = traceback.extract_tb(error.__traceback__)
+        frames = [f"{f.name}:{f.lineno}" for f in trace if f.filename.endswith("check_chrome.py")]
+        # Keep failures visible from the job summary without logging URLs or environment details.
+        print(f"::error::Browser check failed at {' > '.join(frames)} ({type(error).__name__})")
+        raise

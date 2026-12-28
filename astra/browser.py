@@ -121,7 +121,7 @@ def install(folder):
     if not host.is_file() or not (root / "Chrome" / "manifest.json").is_file():
         raise FileNotFoundError
     extension = folder / "Chrome"
-    extension.mkdir(exist_ok=True)
+    extension.mkdir(parents=True, exist_ok=True)
     for src in (root / "Chrome").iterdir():
         if src.suffix in (".json", ".html", ".js", ".css"):
             target = extension / src.name

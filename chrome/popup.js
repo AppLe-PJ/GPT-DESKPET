@@ -14,6 +14,16 @@ async function refresh() {
 }
 refresh();
 chrome.storage.onChanged.addListener(refresh);
+async function offerRefresh() {
+  const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
+  const key = "refresh-" + tab.id;
+  const checkbox = document.querySelector("input");
+  checkbox.checked = (await chrome.storage.session.get(key))[key] === true;
+  if (!checkbox.checked && !await chrome.tabs.sendMessage(tab.id, {action: "canRefresh"})) return;
+  document.querySelector("label").hidden = false;
+  checkbox.onchange = () => chrome.storage.session.set({[key]: checkbox.checked});
+}
+offerRefresh().catch(() => {});
 button.addEventListener("click", async () => {
   button.disabled = true;
   try {

@@ -77,6 +77,11 @@ class Quotas(QObject):
         """Legacy auto settings already refer to the opt-in CLI integrations."""
         return self.settings.value(f"auto/{key}", False, type=bool)
 
+    def prefer_local(self, key):
+        return self.is_auto(key) or (
+            key == "openai" and not self.settings.contains("auto/openai") and not self.web.get(key)
+        )
+
     def enable_auto(self, key):
         self.settings.setValue(f"auto/{key}", True)
         self.settings.sync()
@@ -135,7 +140,7 @@ class Quotas(QObject):
             return self.automatic(key)
         data = self.web.get(key)
         if not data:
-            if key == "openai" and not self.settings.contains("auto/openai"):
+            if self.prefer_local(key):
                 return Reading("Codex", None, "連接 Codex", "雙擊 Astra，點選額度卡即可連接。")
             if browser.registered(self.folder):
                 return Reading(SERVICES[key], None, "等待網頁", "請在 Chrome 打開用量限制面板。")

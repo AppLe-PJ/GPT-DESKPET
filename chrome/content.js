@@ -1,17 +1,22 @@
 // Isolated extension world, top frame only. No form values, tokens or page requests.
 (() => {
   const gemini = location.hostname === "gemini.google.com";
-  const excluded = [
-    "nav", "aside", "textarea", "form", "[contenteditable]", "[aria-hidden=true]",
+  const sensitive = [
+    "nav", "aside", "textarea", "form", "[contenteditable]",
     "[data-message-author-role]", "[data-testid^=conversation-turn]", ".markdown",
     "user-query", "model-response", "message-content", "conversation-container",
     ".conversation-container", ".chat-history", "pre", "code",
   ].join(",");
+  const excluded = sensitive + ",[aria-hidden=true]";
+  const usagePage = () => /(?:^|[\/#-])usage(?:[-\/?#]|$)/i.test(location.pathname + location.hash);
+  const canRefresh = () => gemini && usagePage() &&
+    !document.querySelector("form,textarea,[contenteditable=true],input:not([type=hidden])");
   const candidates = [
     "[role=menu]", "[role=dialog]", "[role=tooltip]", "[data-radix-popper-content-wrapper]",
     "[class*=usage i]", "[class*=quota i]", "[data-testid*=usage i]",
     "[data-testid*=rate-limit i]", "[class*=rate-limit i]", "[class*=limit-card i]",
-    "h1", "h2", "[role=heading]", "[role=progressbar]", "progress"
+    "h1", "h2", "[role=heading]", "[role=progressbar]", "progress",
+    "usage-limits", "usage-page", "usage-limits-page", "usage-settings"
   ].join(",");
   const title = /^(?:用量限制|使用量限制|用量上限|使用額度來源|用量|usage(?: limits?)?)/i;
   const allowedPanel = /目前用量|每[週周]上限|5\s*小[時时]|current usage|weekly limit|5[- ]hour/i;
@@ -19,8 +24,7 @@
   function extract() {
     const product = gemini ? "gemini" : /^\/codex(?:\/|$)/.test(location.pathname) ? "codex" : "chatgpt";
     const scopes = new Set();
-    const dedicated = /(?:^|[\/#-])usage(?:[-\/?#]|$)/i.test(location.pathname + location.hash);
-    if (dedicated) {
+    if (usagePage()) {
       for (const main of document.querySelectorAll("main, [role=main], usage-limits, usage-page")) {
         scopes.add(main);
       }
@@ -40,7 +44,7 @@
     let best = null;
     let score = 0;
     for (const el of scopes) {
-      if (el.closest(excluded) || el.querySelector(excluded.replace("[aria-hidden=true],", ""))) continue;
+      if (el.closest(excluded) || el.querySelector(sensitive)) continue;
       if (!el.getClientRects().length || getComputedStyle(el).visibility !== "visible") continue;
       const text = el.innerText;
       if (!text || text.length > 1800 || !text.includes("%") && !text.includes("％")) continue;
@@ -78,18 +82,28 @@
   }
 
   function schedule() {
-    if (timer || document.hidden || !chrome.runtime.id) return;
+    if (timer || (document.hidden && !usagePage()) || !chrome.runtime.id) return;
     timer = setTimeout(() => {
       timer = null;
       sync().catch(() => {});
     }, 450);
   }
   chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+    if (msg?.action === "canRefresh") {
+      respond(canRefresh() && !!extract());
+      return;
+    }
     if (msg?.action !== "read") return;
     sync(true).then(respond).catch(() => respond({status: "failed"}));
     return true;
   });
   document.addEventListener("visibilitychange", schedule);
+  // Reload only an explicitly opted-in, inactive, dedicated usage page in this tab.
+  if (gemini) setInterval(async () => {
+    if (!chrome.runtime.id || !document.hidden || !canRefresh() || !extract()) return;
+    const enabled = await chrome.runtime.sendMessage({action: "refreshEnabled"}).catch(() => false);
+    if (enabled && document.hidden && canRefresh()) location.reload();
+  }, 300000);
   window.addEventListener("pageshow", schedule);
   new MutationObserver(schedule).observe(document.body, {childList: true, subtree: true, characterData: true});
   schedule();
