@@ -131,6 +131,39 @@ class QuotaDialog(QDialog):
         self.accept()
 
 
+class QuotaHint(QWidget):
+    """A rounded, click-through tooltip on a transparent top-level surface."""
+
+    def __init__(self, parent):
+        super().__init__(parent, FLOATING | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(15, 10, 15, 11)
+        layout.setSpacing(3)
+        self.heading = QLabel()
+        self.detail = QLabel()
+        self.heading.setStyleSheet("color: white; font-size: 14px; font-weight: 600;")
+        self.detail.setStyleSheet("color: #dfdfdf; font-size: 13px;")
+        for label in (self.heading, self.detail):
+            label.setTextFormat(Qt.PlainText)
+            layout.addWidget(label)
+
+    def set_reading(self, heading, detail):
+        self.heading.setText(heading)
+        self.detail.setText(detail)
+
+    def text(self):
+        return f"{self.heading.text()}\n{self.detail.text()}"
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setBrush(QColor("#383838"))
+        p.setPen(QPen(QColor("#555555"), 1))
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 13, 13)
+
+
 class Meter(QAbstractButton):
     def __init__(self, key, quotas, compact=False):
         super().__init__()
@@ -138,13 +171,8 @@ class Meter(QAbstractButton):
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedSize(46 if compact else 163, 46 if compact else 70)
         svg = (ASSETS / "icons" / f"{key}.svg").read_bytes()
-        self.logo = QSvgRenderer(svg.replace(b"currentColor", b"#28202f"), self)
-        self.hint = QLabel(self, FLOATING | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput)
-        self.hint.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.hint.setTextFormat(Qt.PlainText)
-        self.hint.setWordWrap(True)
-        self.hint.setMaximumWidth(455)
-        self.hint.setStyleSheet("background:#413452;color:#fffaff;padding:9px 13px;font-size:13px;")
+        self.logo = QSvgRenderer(svg.replace(b"currentColor", b"#383838"), self)
+        self.hint = QuotaHint(self)
         self.quotas.changed.connect(self.refresh)
         self.refresh()
 
@@ -152,9 +180,8 @@ class Meter(QAbstractButton):
         self.reading = self.quotas.read(self.key)
         item = self.reading
         amount = f"剩餘 {item.remaining}%" if item.remaining is not None else item.subtitle
-        text = f"{item.title}　{amount}\n{item.detail}"
-        self.setAccessibleName(text)
-        self.hint.setText(text)
+        self.hint.set_reading(f"{item.title}　{amount}", item.detail)
+        self.setAccessibleName(self.hint.text())
         if self.hint.isVisible():
             self.show_hint()
         self.update()
@@ -163,7 +190,7 @@ class Meter(QAbstractButton):
         self.hint.resize(self.hint.sizeHint())
         origin = self.mapToGlobal(QPoint())
         if self.compact:
-            pos = origin + QPoint(-self.hint.width() - 7, (self.height() - self.hint.height()) // 2)
+            pos = origin + QPoint(-self.hint.width() - 15, (self.height() - self.hint.height()) // 2)
         else:
             pos = origin + QPoint(0, self.height() + 4)
         self.hint.move(clamp(pos, self.hint.size(), screen_rect(origin)))
@@ -188,21 +215,21 @@ class Meter(QAbstractButton):
         p.setRenderHint(QPainter.Antialiasing)
         hover = self.underMouse() or self.hasFocus()
         if not self.compact:
-            p.setPen(QPen(QColor("#bba4db" if hover else "#e5ddef"), 1))
-            p.setBrush(QColor("#f7f2ff" if hover else "#fefcff"))
+            p.setPen(QPen(QColor("#b0b0b0" if hover else "#dedede"), 1))
+            p.setBrush(QColor("#f5f5f5" if hover else "#fefefe"))
             p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 15, 15)
         cx, cy = (23, 23) if self.compact else (32, 35)
-        ring = QRectF(cx - 19, cy - 19, 38, 38)
-        p.setBrush(QColor("#fffbf6" if self.compact else "white"))
-        p.setPen(QPen(QColor("#d5c8e5" if hover else "#e5deeb"), 3))
+        ring = QRectF(cx - 18, cy - 18, 36, 36)
+        p.setBrush(QColor("#f1f1f1" if hover else "#ffffff"))
+        p.setPen(QPen(QColor("#d1d1d1" if hover else "#e2e2e2"), 2.75))
         p.drawEllipse(ring)
         value = self.reading.remaining
         if value is not None and value > 0:
-            color = "#a26acf" if self.key == "openai" else "#638adc"
-            p.setPen(QPen(QColor("#e5896e" if value <= 15 else color), 3, Qt.SolidLine, Qt.RoundCap))
+            color = "#313131" if hover else "#626262"
+            p.setPen(QPen(QColor(color), 2.75, Qt.SolidLine, Qt.RoundCap))
             p.drawArc(ring, 90 * 16, -round(360 * 16 * value / 100))
         elif value is None:
-            p.setPen(QPen(QColor("#988fa1"), 1.5, Qt.DotLine))
+            p.setPen(QPen(QColor("#929292"), 1.5, Qt.DotLine))
             p.drawEllipse(ring)
         self.logo.render(p, QRectF(cx - 10.5, cy - 10.5, 21, 21))
         if self.compact:
@@ -211,12 +238,12 @@ class Meter(QAbstractButton):
         font.setPixelSize(14)
         font.setWeight(QFont.DemiBold)
         p.setFont(font)
-        p.setPen(QColor("#392d49"))
+        p.setPen(QColor("#333333"))
         p.drawText(62, 29, self.reading.title)
         font.setPixelSize(13)
         font.setWeight(QFont.Normal)
         p.setFont(font)
-        p.setPen(QColor("#736282"))
+        p.setPen(QColor("#636363"))
         label = self.reading.subtitle
         if value is not None:
             label = ("最低剩餘 " if self.quotas.is_auto(self.key) else "剩餘 ") + f"{value}%"
@@ -232,16 +259,29 @@ class Dock(QWidget):
         super().__init__(None, FLOATING | Qt.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setWindowTitle("Astra")
-        self.setFixedSize(46, 98)
+        self.setFixedSize(60, 116)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
+        layout.setContentsMargins(7, 8, 7, 8)
+        layout.setSpacing(8)
         self.meters = []
         for key in SERVICES:
             meter = Meter(key, quotas, True)
             meter.clicked.connect(self.restored)
             self.meters.append(meter)
             layout.addWidget(meter)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        capsule = QRectF(self.rect()).adjusted(2.5, 2.5, -2.5, -2.5)
+        radius = capsule.width() / 2
+        p.setPen(QPen(QColor(0, 0, 0, 20), 3))
+        p.drawRoundedRect(capsule.translated(0, 1), radius, radius)
+        p.setPen(QPen(QColor("#c9c9c9"), 1))
+        p.setBrush(QColor("#fafafa"))
+        p.drawRoundedRect(capsule, radius, radius)
+        p.setPen(QPen(QColor("#dedede"), 1))
+        p.drawLine(19, self.height() // 2, self.width() - 19, self.height() // 2)
 
     def at_edge(self, anchor):
         screen = screen_rect(anchor)

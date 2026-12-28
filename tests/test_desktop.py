@@ -57,6 +57,23 @@ def test_fold_to_right_and_restore(desktop, app):
     assert not desk.settings.value("collapsed", type=bool)
 
 
+def test_compact_capsule_and_hint_are_rounded_and_monochrome(desktop, app):
+    desktop.quotas.save_manual("openai", 5)
+    desktop.quotas.save_manual("gemini", 82)
+    desktop.collapse()
+    meter = desktop.dock.meters[1]
+    meter.show_hint()
+    app.processEvents()
+    assert not desktop.dock.geometry().intersects(meter.hint.geometry())
+    for window in (desktop.dock, meter.hint):
+        image = window.grab().toImage()
+        assert image.pixelColor(0, 0).alpha() == 0
+        assert image.pixelColor(image.width() // 2, image.height() // 2).alpha() == 255
+        assert image.allGray()
+    desktop.restore()
+    assert not meter.hint.isVisible()
+
+
 def test_quota_dialog_zero_unknown_and_expiry(desktop, settings):
     desk = desktop
     assert desk.quotas.read("gemini").remaining is None
