@@ -3,7 +3,7 @@ from time import time
 
 from PySide6.QtCore import QEventLoop, QTimer
 
-from astra import providers
+from astra import browser, providers
 from astra.meters import QuotaDialog
 from astra.quota import Quotas
 
@@ -18,7 +18,7 @@ def test_codex_windows_dont_use_review_limits():
             }
         },
     }
-    assert providers.codex_limits(result) == [("5 小時", 88, 0), ("每週", 0, 0)]
+    assert providers.codex_limits(result) == [("5 小時上限", 88, 0), ("每週上限", 0, 0)]
     assert not providers.codex_limits({"rateLimits": result["rateLimits"]})
     assert not providers.codex_limits({"rateLimits": {"primary": {"usedPercent": -1}}})
 
@@ -45,6 +45,7 @@ print(json.dumps({'id': 1,'result': {}}),flush=True)
 assert json.loads(input())['method']=='initialized'
 assert json.loads(input())['method']=='account/rateLimits/read'
 data={'rateLimits':{'primary':{'usedPercent':12},'secondary':{'usedPercent':41}}}
+data['rateLimits'].update({'planType': 'pro', 'credits': {'balance':'456.00'}})
 print(json.dumps({'id':2,'result':data}),flush=True)
 """,
         encoding="utf-8",
@@ -59,14 +60,15 @@ print(json.dumps({'id':2,'result':data}),flush=True)
     reading = quotas.read("openai")
     assert reading.title == "Codex"
     assert reading.remaining == 59
-    assert "88%" in reading.detail and "59%" in reading.detail
+    assert [r[1] for r in reading.rows] == [88, 59]
+    assert reading.points == "456" and reading.plan == "Pro"
     quotas.shutdown()
 
 
 def test_modes_and_failed_login(settings, app, monkeypatch):
     monkeypatch.setattr(providers, "command", lambda key: None)
     quotas = Quotas(settings)
-    quotas.save_manual("gemini", 70)
+    browser.store({"product": "gemini", "rows": [{"kind": "current", "remaining": 70}]}, quotas.folder)
     edit = QuotaDialog("gemini", quotas, None)
     edit.mode.setCurrentIndex(1)
     edit.save()
@@ -74,5 +76,14 @@ def test_modes_and_failed_login(settings, app, monkeypatch):
     assert quotas.read("gemini").title == "Gemini CLI"
     quotas.received("gemini", [("gemini-a", 62, 0), ("gemini-b", 13, int(time()) - 50)], "")
     assert quotas.read("gemini").remaining == 62
-    quotas.save_manual("gemini", 70)
+    quotas.use_browser("gemini")
     assert quotas.read("gemini").remaining == 70
+
+
+def test_only_use_bundled_cli(tmp_path):
+    (tmp_path / "Codex.exe").touch()
+    assert providers.bundled_codex(tmp_path) is None
+    cli = tmp_path / "app/resources/codex.exe"
+    cli.parent.mkdir(parents=True)
+    cli.touch()
+    assert providers.bundled_codex(tmp_path) == [str(cli), "app-server"]

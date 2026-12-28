@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<title>Astra · 額度同步</title>
+<style>
+  body { width: 260px; margin: 18px; color: #303030; background: #fafafa;
+         font: 14px/1.6 "Microsoft JhengHei UI", sans-serif; }
+  h1 { font-size: 17px; margin: 0 0 12px; }
+  section { background: white; border: 1px solid #ddd; border-radius: 14px; padding: 8px 12px; }
+  div { display: flex; justify-content: space-between; padding: 5px 0; }
+  span, p { color: #606060; font-size: 13px; }
+  button { width: 100%; padding: 10px; font: inherit; color: white;
+           border: 0; background: #383838; border-radius: 12px; cursor: pointer; }
+  button:hover { background: #555; }
+</style>
+<h1>✦　Astra 額度同步</h1>
+<section>
+  <div>ChatGPT 網頁<span id="openai">尚未同步</span></div>
+  <div>Gemini 網頁<span id="gemini">尚未同步</span></div>
+</section>
+<p id="hint">打開網頁的用量限制面板，Astra 會自動讀取可見的額度。Codex 桌面版在 Astra 內另行連接。</p>
+<button>讀取目前分頁</button>
+<script src="popup.js"></script>
+</html>

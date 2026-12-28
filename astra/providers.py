@@ -3,7 +3,9 @@
 import json
 import math
 import os
+import re
 import shutil
+import sys
 from datetime import datetime
 from pathlib import Path
 from time import time
@@ -11,10 +13,11 @@ from time import time
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal
 
 from . import __version__
+from .browser import PLANS
 
 AUTO = {"openai": "Codex", "gemini": "Gemini CLI"}
 AUTH_HINTS = {
-    "openai": "請確認已安裝 Codex CLI，並以 ChatGPT 登入。",
+    "openai": "請確認 Codex 已登入。若桌面版未提供連線工具，請安裝 Codex CLI。",
     "gemini": "請確認已安裝 Node.js、Gemini CLI 核心套件，並使用 Google 帳號登入 CLI。",
 }
 
@@ -23,12 +26,27 @@ def _percent(value, scale):
     return type(value) in (int, float) and 0 <= value <= scale and math.isfinite(value)
 
 
-def codex_limits(result):
-    """Return the actual windows. Do not treat the code-review pool as ordinary usage."""
+def codex_pool(result):
     pools = result.get("rateLimitsByLimitId") or {}
     pool = pools.get("codex") or result.get("rateLimits") or {}
-    if pool.get("limitId") not in (None, "codex"):
-        return []
+    return pool if pool.get("limitId") in (None, "codex") else {}
+
+
+def codex_info(result):
+    pool = codex_pool(result)
+    credits = pool.get("credits") or {}
+    points = str(credits.get("balance", ""))
+    if credits.get("unlimited") or not re.fullmatch(r"[0-9]{1,10}(?:\.[0-9]+)?", points):
+        points = ""
+    elif "." in points:
+        points = points.rstrip("0").rstrip(".")
+    plan = str(pool.get("planType", "")).title()
+    return {"plan": plan if plan in PLANS else "", "points": points}
+
+
+def codex_limits(result):
+    """Return the actual windows. Do not treat the code-review pool as ordinary usage."""
+    pool = codex_pool(result)
     rows = []
     for key, default in (("primary", "主要限制"), ("secondary", "其他限制")):
         window = pool.get(key) or {}
@@ -39,11 +57,15 @@ def codex_limits(result):
         label = default
         if type(mins) is int and mins > 0:
             label = (
-                "每週" if mins == 10080 else f"{mins // 60} 小時" if mins % 60 == 0 else f"{mins} 分鐘"
+                "每週上限"
+                if mins == 10080
+                else f"{mins // 60} 小時上限"
+                if mins % 60 == 0
+                else f"{mins} 分鐘上限"
             )
         reset = window.get("resetsAt") or 0
         if type(reset) is int and 0 <= reset <= 32_503_680_000:
-            rows.append((label, int(100 - used), reset))
+            rows.append((label, round(100 - used, 2), reset))
     return rows
 
 
@@ -78,7 +100,11 @@ def command(key):
     node = shutil.which("node")
     if key == "openai":
         codex = shutil.which("codex")
-        if codex and Path(codex).suffix.lower() not in (".ps1", ".cmd", ".bat"):
+        if (
+            codex
+            and Path(codex).suffix.lower() not in (".ps1", ".cmd", ".bat")
+            and Path(codex).parent.name.lower() != "windowsapps"
+        ):
             return [codex, "app-server"]
         if node:
             for root in _modules():
@@ -94,15 +120,25 @@ def command(key):
     return None
 
 
+def bundled_codex(root):
+    """Look only in a known installation's resources, never run the desktop GUI itself."""
+    for folder in (root / "app" / "resources", root / "resources"):
+        for exe in (folder / "codex.exe", folder / "bin" / "codex.exe"):
+            if exe.is_file():
+                return [str(exe), "app-server"]
+    return None
+
+
 class Fetch(QObject):
     """One timed, asynchronous read. Never display untrusted CLI output or log credentials."""
 
-    done = Signal(str, list, str)
+    done = Signal(str, list, str, dict)
 
     def __init__(self, key, parent=None):
         super().__init__(parent)
         self.key = key
         self.completed = False
+        self.info = {}
         self.process = QProcess(self)
         self.process.setStandardErrorFile(QProcess.nullDevice())
         self.process.started.connect(self.initialize)
@@ -114,10 +150,45 @@ class Fetch(QObject):
 
     def start(self):
         args = command(self.key)
+        self.timeout.start()
+        if not args and self.key == "openai" and sys.platform == "win32":
+            local = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Codex"
+            args = bundled_codex(local)
+            if not args:
+                self.locate_store_app()
+                return
+        self.launch(args)
+
+    def locate_store_app(self):
+        # Use the current user's registered package, without enumerating browser or app profiles.
+        path = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        self.lookup = QProcess(self)
+        self.lookup.setStandardErrorFile(QProcess.nullDevice())
+        self.lookup.errorOccurred.connect(self.failed)
+        self.lookup.finished.connect(self.located)
+        self.lookup.start(
+            str(path),
+            [
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                (
+                    "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+                    "Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1 -ExpandProperty InstallLocation"
+                ),
+            ],
+        )
+
+    def located(self):
+        root = bytes(self.lookup.readAllStandardOutput()).decode("utf-8-sig", errors="replace").strip()
+        self.launch(bundled_codex(Path(root)) if root and Path(root).is_absolute() else None)
+
+    def launch(self, args):
+        if self.completed:
+            return
         if not args:
             self.failed()
             return
-        self.timeout.start()
         self.process.start(args[0], args[1:])
 
     def send(self, payload):
@@ -156,6 +227,7 @@ class Fetch(QObject):
                     continue
                 elif obj.get("id") == 2 and "result" in obj:
                     rows = codex_limits(obj["result"])
+                    self.info = codex_info(obj["result"])
                 elif obj.get("id") in (1, 2) and "error" in obj:
                     self.failed()
                     return
@@ -174,10 +246,12 @@ class Fetch(QObject):
             return
         self.completed = True
         self.timeout.stop()
+        if hasattr(self, "lookup") and self.lookup.state() != QProcess.NotRunning:
+            self.lookup.kill()
         if self.process.state() != QProcess.NotRunning:
             self.process.closeWriteChannel()
             self.timeout.singleShot(1500, self.process, self.process.kill)
-        self.done.emit(self.key, rows, message)
+        self.done.emit(self.key, rows, message, self.info)
         if self.process.state() == QProcess.NotRunning:
             self.deleteLater()
 

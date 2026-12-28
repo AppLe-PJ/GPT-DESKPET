@@ -4,10 +4,17 @@ import pytest
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtTest import QTest
 
+from astra import browser
 from astra.desktop import Desktop
 from astra.meters import QuotaDialog
 from astra.notebook import Notebook
 from astra.quota import Quotas
+
+
+def update(quotas, product, value, reset=0):
+    row = {"kind": "weekly", "remaining": value, "reset": reset}
+    browser.store({"product": product, "rows": [row]}, quotas.folder)
+    quotas.tick()
 
 
 @pytest.fixture
@@ -40,7 +47,7 @@ def test_open_capture_and_reopen(desktop, app, tmp_path):
 
 def test_fold_to_right_and_restore(desktop, app):
     desk = desktop
-    desk.quotas.save_manual("openai", 43)
+    update(desk.quotas, "codex", 43)
     desk.show_notes()
     desk.notes.fold.emit()
     assert desk.dock.isVisible() and not desk.notes.isVisible() and not desk.pet.isVisible()
@@ -58,8 +65,8 @@ def test_fold_to_right_and_restore(desktop, app):
 
 
 def test_compact_capsule_and_hint_are_rounded_and_monochrome(desktop, app):
-    desktop.quotas.save_manual("openai", 5)
-    desktop.quotas.save_manual("gemini", 82)
+    update(desktop.quotas, "codex", 5)
+    update(desktop.quotas, "gemini", 82)
     desktop.collapse()
     meter = desktop.dock.meters[1]
     meter.show_hint()
@@ -77,27 +84,27 @@ def test_compact_capsule_and_hint_are_rounded_and_monochrome(desktop, app):
 def test_quota_dialog_zero_unknown_and_expiry(desktop, settings):
     desk = desktop
     assert desk.quotas.read("gemini").remaining is None
-    form = QuotaDialog("gemini", desk.quotas, desk.notes)
-    form.value.setValue(0)
-    form.save()
+    update(desk.quotas, "gemini", 0)
     assert Quotas(settings).read("gemini").remaining == 0
     assert desk.dock.meters[1].reading.remaining == 0
     assert desk.notes.meters[1].reading.remaining == 0
-    desk.quotas.save_manual("gemini", 30, int(time()) - 1)
+    update(desk.quotas, "gemini", 30, int(time()) - 1)
     assert desk.quotas.read("gemini").remaining is None
     with pytest.raises(ValueError):
-        desk.quotas.save_manual("openai", 101)
+        update(desk.quotas, "chatgpt", 101)
 
 
 @pytest.mark.parametrize("key", ["openai", "gemini"])
-def test_quota_dialog_fits_wrapped_help_in_both_modes(desktop, app, key):
+@pytest.mark.parametrize("registered", [True, False])
+def test_quota_dialog_fits_wrapped_help_in_both_modes(desktop, app, key, registered, monkeypatch):
+    monkeypatch.setattr(browser, "registered", lambda folder: registered)
     form = QuotaDialog(key, desktop.quotas, desktop.notes)
     form.show()
     for mode in (0, 1, 0):
         form.mode.setCurrentIndex(mode)
         app.processEvents()
         assert form.hint.height() >= form.hint.heightForWidth(form.hint.width())
-        assert form.value.isVisible() == (mode == 0)
+        assert form.copy.isVisible() == (mode == 0 and registered)
         assert form.submit.geometry().bottom() < form.height()
     form.close()
 

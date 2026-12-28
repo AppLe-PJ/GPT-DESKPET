@@ -1,39 +1,39 @@
 """Shared quota controls for the journal and the right edge of the desktop."""
 
-from PySide6.QtCore import QDateTime, QPoint, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtCore import QPoint, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QAbstractButton,
-    QCheckBox,
+    QApplication,
     QComboBox,
-    QDateTimeEdit,
     QDialog,
     QHBoxLayout,
     QLabel,
     QMenu,
+    QMessageBox,
     QPushButton,
-    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
+from . import browser
 from .common import ASSETS, FLOATING, MENU_STYLE, clamp, screen_rect
 from .providers import AUTO
-from .quota import SERVICES
+from .quota import SERVICES, percent, stamp
 
 FORM_STYLE = """
-QDialog { background: #fbf9ff; }
-QLabel, QCheckBox {color: #554465;}
-QSpinBox, QDateTimeEdit, QComboBox {
-  color: #39294a; background: white; border: 1px solid #d8cde6;
+QDialog { background: #fafafa; }
+QLabel {color: #505050;}
+QComboBox {
+  color: #333; background: white; border: 1px solid #d9d9d9;
   padding: 7px; border-radius: 8px; min-height: 20px;
 }
-QPushButton {color: #5e4679; background: #ebe4f7; border: none;
-             padding: 8px 14px; border-radius: 8px;}
-QPushButton:hover {background: #e2d7f1;}
-QPushButton#save {background: #765399; color: white;}
-QPushButton#save:hover {background: #64468b;}
+QPushButton {color: #424242; background: #eaeaea; border: none;
+             padding: 8px 12px; border-radius: 8px;}
+QPushButton:hover {background: #dfdfdf;}
+QPushButton#save {background: #383838; color: white;}
+QPushButton#save:hover {background: #565656;}
 """
 
 
@@ -42,126 +42,188 @@ class QuotaDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("方案額度")
         self.setStyleSheet(FORM_STYLE)
-        self.setFixedWidth(336)
+        self.setFixedWidth(364)
         self.key, self.quotas = key, quotas
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
         layout.setContentsMargins(20, 18, 20, 20)
-        heading = QLabel(f"{SERVICES[key]}  ·  剩餘額度")
+        heading = QLabel("額度來源")
         heading.setStyleSheet("font-weight: bold; font-size: 18px;")
         layout.addWidget(heading)
         self.mode = QComboBox()
-        self.mode.addItems([f"{SERVICES[key]} 對話方案（手動）", f"{AUTO[key]} 方案（自動）"])
+        self.mode.addItems([f"{SERVICES[key]} 網頁 · Chrome", f"{AUTO[key]} · 本機同步"])
         self.mode.setAccessibleName("額度來源")
         layout.addWidget(self.mode)
         self.hint = QLabel()
         self.hint.setTextFormat(Qt.PlainText)
         self.hint.setWordWrap(True)
         layout.addWidget(self.hint)
-        value, _, reset = quotas.manual(key)
-        self.value = QSpinBox()
-        self.value.setRange(-1, 100)
-        self.value.setSpecialValueText("尚未設定")
-        self.value.setValue(value)
-        self.value.setSuffix(" %")
-        self.value.setAccessibleName("剩餘百分比")
-        layout.addWidget(self.value)
-        self.use_reset = QCheckBox("設定下次重設時間")
-        self.reset = QDateTimeEdit()
-        self.reset.setDisplayFormat("yyyy/MM/dd  HH:mm")
-        self.reset.setCalendarPopup(True)
-        now = QDateTime.currentDateTime()
-        self.reset.setMinimumDateTime(now)
-        pending = reset > now.toSecsSinceEpoch()
-        self.reset.setDateTime(QDateTime.fromSecsSinceEpoch(reset) if pending else now.addSecs(18000))
-        self.use_reset.setChecked(pending)
-        self.reset.setEnabled(pending)
-        self.use_reset.toggled.connect(self.reset.setEnabled)
-        layout.addWidget(self.use_reset)
-        layout.addWidget(self.reset)
+        self.copy = QPushButton("複製擴充功能資料夾路徑")
+        self.copy.clicked.connect(self.copy_path)
+        layout.addWidget(self.copy)
         buttons = QHBoxLayout()
-        self.clear = clear = QPushButton("清除")
-        clear.clicked.connect(self.clear_record)
+        self.disable = QPushButton("中斷連接")
+        self.disable.clicked.connect(self.disconnect_source)
         cancel = QPushButton("取消")
         cancel.clicked.connect(self.reject)
-        self.submit = save = QPushButton("儲存")
-        save.setObjectName("save")
-        save.setDefault(True)
-        save.clicked.connect(self.save)
-        buttons.addWidget(clear)
+        self.submit = QPushButton()
+        self.submit.setObjectName("save")
+        self.submit.setDefault(True)
+        self.submit.clicked.connect(self.save)
+        buttons.addWidget(self.disable)
         buttons.addStretch()
         buttons.addWidget(cancel)
-        buttons.addWidget(save)
+        buttons.addWidget(self.submit)
         layout.addLayout(buttons)
-        self.mode.setCurrentIndex(int(quotas.is_auto(key)))
+        self.mode.setCurrentIndex(int(quotas.is_auto(key) or quotas.read(key).subtitle == "連接 Codex"))
         self.mode.currentIndexChanged.connect(self.change_mode)
         self.change_mode()
 
     def change_mode(self):
-        auto = self.mode.currentIndex() == 1
-        for widget in (self.value, self.use_reset, self.reset, self.clear):
-            widget.setVisible(not auto)
-        self.submit.setText("同步額度" if auto else "儲存")
-        if auto:
-            tool = (
-                "Codex CLI（以 ChatGPT 登入）"
-                if self.key == "openai"
-                else "Gemini CLI（Google 登入）及核心套件"
-            )
+        local = self.mode.currentIndex() == 1
+        installed = browser.registered(self.quotas.folder)
+        self.copy.setVisible(not local and installed)
+        self.disable.setVisible(self.quotas.is_auto(self.key) if local else installed)
+        if local:
+            self.submit.setText("同步額度")
+            if self.key == "openai":
+                self.hint.setText(
+                    "透過已登入的 Codex 每 5 分鐘讀取方案上限與點數。若桌面版沒有附帶連線工具，"
+                    "請安裝 Codex CLI，並以同一個 ChatGPT 帳號登入。"
+                )
+            else:
+                self.hint.setText(
+                    "使用 Gemini CLI 與核心套件，每 5 分鐘更新各模型限制。"
+                    "若要看 Gemini 網頁的目前用量和每週上限，請選 Chrome。"
+                )
+        elif installed:
+            self.submit.setText("套用")
             self.hint.setText(
-                f"透過本機 {tool} 每 5 分鐘更新。圓環顯示最低剩餘比例。這與網頁版對話額度分開計算。"
+                "1. 在 Chrome 開啟 chrome://extensions，打開「開發人員模式」。\n"
+                "2. 按「載入未封裝項目」，貼上下方按鈕複製的資料夾路徑。\n"
+                "3. 重新整理用量頁並展開額度面板。之後頁面顯示新數值時會自動同步。"
             )
         else:
-            self.hint.setText("依照方案頁面手動記錄剩餘百分比。到期後提示更新，不會自動扣除。")
-        # The dialog is narrower than Qt's preferred width for long help text.
+            self.submit.setText("連接 Chrome")
+            self.hint.setText(
+                "先為這個 Windows 使用者登記本機連線，再依提示載入 Chrome 擴充功能。"
+                "只同步網頁顯示的額度、方案和重設時間。"
+            )
         self.ensurePolished()
         self.setFixedHeight(self.heightForWidth(self.width()))
 
-    def clear_record(self):
-        self.quotas.save_manual(self.key, -1)
+    def copy_path(self):
+        QApplication.clipboard().setText(str(self.quotas.folder / "Chrome"))
+        self.copy.setText("已複製路徑")
+
+    def disconnect_source(self):
+        if self.mode.currentIndex() == 1:
+            self.quotas.use_browser(self.key)
+        else:
+            if (
+                QMessageBox.question(
+                    self,
+                    "中斷 Chrome 連接",
+                    "確定中斷兩個網站的本機連線並清除網頁額度快取嗎？"
+                    "如需移除擴充功能，請另至 Chrome 管理。",
+                )
+                != QMessageBox.Yes
+            ):
+                return
+            try:
+                browser.uninstall(self.quotas.folder)
+            except OSError:
+                QMessageBox.warning(self, "Chrome", "無法移除本機連線，請稍後重試。")
+                return
+            self.quotas.tick()
         self.accept()
 
     def save(self):
         if self.mode.currentIndex() == 1:
             self.quotas.enable_auto(self.key)
-            self.accept()
-            return
-        expiry = self.reset.dateTime().toSecsSinceEpoch() if self.use_reset.isChecked() else 0
-        self.quotas.save_manual(self.key, self.value.value(), expiry)
+        else:
+            if not browser.registered(self.quotas.folder):
+                try:
+                    browser.install(self.quotas.folder)
+                except OSError:
+                    QMessageBox.warning(self, "Chrome", "無法登記連線。請完整解壓縮 Windows 版後重試。")
+                    return
+                self.change_mode()
+                return
+            self.quotas.use_browser(self.key)
         self.accept()
 
 
 class QuotaHint(QWidget):
-    """A rounded, click-through tooltip on a transparent top-level surface."""
+    """Monochrome popover with matching rows for Codex and Gemini."""
 
     def __init__(self, parent):
         super().__init__(parent, FLOATING | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WA_TranslucentBackground)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(15, 10, 15, 11)
-        layout.setSpacing(3)
-        self.heading = QLabel()
-        self.detail = QLabel()
-        self.heading.setStyleSheet("color: white; font-size: 14px; font-weight: 600;")
-        self.detail.setStyleSheet("color: #dfdfdf; font-size: 13px;")
-        for label in (self.heading, self.detail):
-            label.setTextFormat(Qt.PlainText)
-            layout.addWidget(label)
+        self.normal = QFont(self.font())
+        self.normal.setPixelSize(14)
+        self.bold = QFont(self.normal)
+        self.bold.setWeight(QFont.DemiBold)
+        self.small = QFont(self.font())
+        self.small.setPixelSize(12)
 
-    def set_reading(self, heading, detail):
-        self.heading.setText(heading)
-        self.detail.setText(detail)
+    def set_reading(self, item):
+        self.heading = item.title + (f"  ·  {item.plan} 方案" if item.plan else "")
+        self.detail = item.detail
+        self.lines = [
+            (label, f"剩餘 {percent(value)}", f"重設時間　{stamp(reset)}" if reset else "")
+            for label, value, reset in item.rows[:8]
+        ]
+        if item.points:
+            self.lines.append(("點數", f"{item.points} 點數", ""))
+        if not self.lines:
+            self.heading += "　" + item.label
+        self.update()
 
     def text(self):
-        return f"{self.heading.text()}\n{self.detail.text()}"
+        return "\n".join([self.heading, *["　".join(line) for line in self.lines], self.detail])
+
+    def sizeHint(self):
+        metrics = QFontMetrics(self.bold)
+        width = max(
+            metrics.horizontalAdvance(self.heading),
+            QFontMetrics(self.small).horizontalAdvance(self.detail),
+        )
+        height = 68
+        for name, value, sub in self.lines:
+            width = max(width, metrics.horizontalAdvance(name + value) + 32)
+            height += 29 + (19 if sub else 0)
+        return QSize(max(234, width + 36), height)
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.setBrush(QColor("#383838"))
-        p.setPen(QPen(QColor("#555555"), 1))
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 13, 13)
+        p.setBrush(QColor("#ffffff"))
+        p.setPen(QPen(QColor("#d2d2d2"), 1))
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 15, 15)
+        p.setFont(self.bold)
+        p.setPen(QColor("#323232"))
+        p.drawText(17, 25, self.heading)
+        right = self.width() - 17
+        p.setPen(QColor("#e4e4e4"))
+        p.drawLine(17, 36, right, 36)
+        y = 59
+        for name, value, sub in self.lines:
+            p.setPen(QColor("#303030"))
+            p.setFont(self.normal)
+            p.drawText(17, y, name)
+            p.setFont(self.bold)
+            p.drawText(right - p.fontMetrics().horizontalAdvance(value), y, value)
+            if sub:
+                y += 19
+                p.setFont(self.small)
+                p.setPen(QColor("#6a6a6a"))
+                p.drawText(17, y, sub)
+            y += 29
+        p.setFont(self.small)
+        p.setPen(QColor("#747474"))
+        p.drawText(17, self.height() - 12, self.detail)
 
 
 class Meter(QAbstractButton):
@@ -178,9 +240,7 @@ class Meter(QAbstractButton):
 
     def refresh(self):
         self.reading = self.quotas.read(self.key)
-        item = self.reading
-        amount = f"剩餘 {item.remaining}%" if item.remaining is not None else item.subtitle
-        self.hint.set_reading(f"{item.title}　{amount}", item.detail)
+        self.hint.set_reading(self.reading)
         self.setAccessibleName(self.hint.text())
         if self.hint.isVisible():
             self.show_hint()
@@ -244,10 +304,10 @@ class Meter(QAbstractButton):
         font.setWeight(QFont.Normal)
         p.setFont(font)
         p.setPen(QColor("#636363"))
-        label = self.reading.subtitle
-        if value is not None:
-            label = ("最低剩餘 " if self.quotas.is_auto(self.key) else "剩餘 ") + f"{value}%"
-        p.drawText(62, 51, label)
+        if p.fontMetrics().horizontalAdvance(self.reading.label) > self.width() - 68:
+            font.setPixelSize(11)
+            p.setFont(font)
+        p.drawText(62, 51, self.reading.label)
 
 
 class Dock(QWidget):
