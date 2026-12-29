@@ -7,7 +7,7 @@ from PySide6.QtCore import QLockFile, QSettings, QStandardPaths, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from . import browser
+from . import browser, desk
 from .appearance import configure_fonts
 from .common import ASSETS
 from .desktop import Desktop
@@ -52,7 +52,21 @@ def smoke(app, desktop):
             and Path(__file__).with_name("gemini.mjs").exists()
         )
         desktop.restore()
-        if ok and desktop.pet.isVisible():
+        pet = desktop.pet
+        pet.set_desk_mode(True)
+        pet.set_pinned(True)
+        app.processEvents()
+        pet.step()
+        frame = pet.grab().toImage()
+        corner = pet.screen().availableGeometry().bottomRight()
+        desk_ok = (
+            desk.atlas().hasAlphaChannel()
+            and not frame.isNull()
+            and not frame.allGray()
+            and pet.height() < pet.width()
+            and (pet.geometry().bottomRight() - corner).manhattanLength() <= 2
+        )
+        if ok and pet.isVisible() and desk_ok:
             code = 0 if grayscale else 3
     finally:
         app.exit(code)

@@ -4,6 +4,19 @@
 
 Astra 會待在桌面最上層。可以拖著她到處走、跟她說話，也可以讓她縮到右側，只留下兩個方案額度圓環。
 
+## 半身桌寵試用版 · 0.8.2+desk.1
+
+<img src="docs/Astra-desk.gif" width="300" alt="Astra 右手小幅移動滑鼠，左手輕敲鍵盤">
+
+此功能在 `preview/desk-mode` 分支，正式版 v0.8.2 保持原樣。登入 GitHub，從[試用版 Windows 建置](https://github.com/AppLe-PJ/GPT-DESKPET/actions/workflows/windows.yml?query=branch%3Apreview%2Fdesk-mode+is%3Asuccess)打開最近一次成功的執行記錄，到 **Artifacts** 下載 **Astra-Windows-x64**。先結束舊版，解壓縮到新的資料夾再執行 `Astra.exe`。兩版共用本機筆記與設定。
+
+右鍵點 Astra 即可分別開關這兩個選項，重開程式也會記住。
+
+- **固定在右下角** 會讓她靠在目前螢幕的工作區右下角，避開工作列。固定時仍能單擊說話、雙擊記事。選 **解除固定** 回到上次自由擺放的位置，再拖曳調整。
+- **半身模式** 會讓她坐到桌前。畫面左側是她握滑鼠的右手，會跟著游標小幅移動。按滑鼠左鍵會輕點滑鼠，按右鍵會讓另一隻手輕敲鍵盤。她維持同一張呆萌臉，心情由小符號和對話呈現。取消勾選即可回到全身模式。
+
+圖中以模擬滑鼠操作示範。Windows 只在半身展開、未被提起時讀取當下的游標位置與滑鼠左右鍵狀態。不讀鍵盤，不保存或傳送滑鼠軌跡，也不會替你操作電腦。收起後暫停跟隨，灰階額度膠囊仍停在右側中央。
+
 ## Windows 10／11 x64
 
 [下載正式版 Windows 程式](https://github.com/AppLe-PJ/GPT-DESKPET/releases/latest/download/Astra-Windows-x64.zip) · [歷史版本](https://github.com/AppLe-PJ/GPT-DESKPET/tags)

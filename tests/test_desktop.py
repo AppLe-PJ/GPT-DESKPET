@@ -324,3 +324,26 @@ def test_gallery_audition_and_journal_state(desktop, app, tmp_path):
     assert not gallery.isVisible() and not notes.isVisible()
     desktop.show_notes()
     assert notes.editor.isVisible() and not gallery.isVisible()
+
+
+def test_pinned_desk_can_fold_and_restore(desktop, app, settings):
+    pet = desktop.pet
+    pet.set_pinned(True)
+    pet.set_desk_mode(True)
+    start = pet.geometry()
+    desktop.collapse()
+    assert desktop.dock.isVisible() and not pet.animation.isActive()
+    assert desktop.transition.motion.startValue() == start
+    assert desktop.transition.image.width() > desktop.transition.image.height()
+    desktop.restore()
+    app.processEvents()
+    assert not desktop.dock.isVisible() and not desktop.transition.isVisible()
+    assert pet.isVisible() and pet.animation.isActive() and pet.geometry() == start
+    assert settings.value("deskMode", type=bool) and settings.value("pinned", type=bool)
+    QTest.mouseDClick(pet, Qt.LeftButton)
+    assert desktop.notes.isVisible()
+    desktop.notes.preview_button.click()
+    gallery = desktop.notes.gallery
+    gallery.buttons["happy"].click()
+    gallery.try_button.click()
+    assert pet.mood == "happy" and pet.speech.isVisible() and pet.desk_mode

@@ -19,10 +19,15 @@ class FoldTransition(QWidget):
 
     def shrink(self, pet, dock):
         self.motion.stop()
-        self.image = pet.sprites[pet.mood]
-        padding = round(pet.width() * 0.05)
-        start = pet.geometry().adjusted(padding, padding, -padding, -padding)
-        target = QRect(0, 0, 20, 20)
+        if pet.desk_mode:
+            pet.fold_button.hide()
+            self.image = pet.grab()
+            start = pet.geometry()
+        else:
+            self.image = pet.sprites[pet.mood]
+            padding = round(pet.width() * 0.05)
+            start = pet.geometry().adjusted(padding, padding, -padding, -padding)
+        target = QRect(0, 0, 20, round(20 * start.height() / start.width()))
         target.moveCenter(dock.geometry().center())
         self.motion.setStartValue(start)
         self.motion.setEndValue(target)

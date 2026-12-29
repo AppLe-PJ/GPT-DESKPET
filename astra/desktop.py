@@ -2,7 +2,6 @@
 
 from PySide6.QtWidgets import QApplication
 
-from .common import clamp, screen_rect
 from .meters import Dock
 from .notebook import Notebook
 from .pet import Pet
@@ -21,6 +20,7 @@ class Desktop:
         self.notes.play.connect(self.pet.preview_reaction)
         self.dock = Dock(self.quotas)
         self.pet.activated.connect(self.show_notes)
+        self.pet.placement_changed.connect(self.reposition)
         self.pet.fold.connect(self.collapse)
         self.notes.fold.connect(self.collapse)
         self.dock.restored.connect(self.restore)
@@ -33,7 +33,7 @@ class Desktop:
         app.aboutToQuit.connect(self.notes.work.stop)
         app.aboutToQuit.connect(self.quotas.shutdown)
         app.screenRemoved.connect(self.reposition)
-        app.screenAdded.connect(self.reposition)
+        app.screenAdded.connect(self.screen_added)
         for screen in app.screens():
             screen.availableGeometryChanged.connect(self.reposition)
         if settings.value("collapsed", False, type=bool):
@@ -41,9 +41,12 @@ class Desktop:
         else:
             self.pet.show()
 
+    def screen_added(self, screen):
+        screen.availableGeometryChanged.connect(self.reposition)
+        self.reposition()
+
     def reposition(self):
-        center = self.pet.geometry().center()
-        self.pet.move(clamp(self.pet.pos(), self.pet.size(), screen_rect(center)))
+        self.pet.fit_screen()
         if self.dock.isVisible():
             self.dock.at_edge(self.pet.geometry().center())
         if self.notes.isVisible():
