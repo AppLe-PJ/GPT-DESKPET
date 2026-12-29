@@ -54,13 +54,21 @@ def smoke(app, desktop):
         desktop.restore()
         pet = desktop.pet
         pet.set_desk_mode(True)
-        pet.set_pinned(True)
+        pet.move_to_corner()
         app.processEvents()
         pet.step()
+        pet.work_reaction(("happy", "測試"))
+        pet.react()
+        still = pet.grab().toImage()
+        pet.motion.type_tap()
         frame = pet.grab().toImage()
         corner = pet.screen().availableGeometry().bottomRight()
         desk_ok = (
             desk.atlas().hasAlphaChannel()
+            and (app.platformName() != "windows" or pet.native_typing)
+            and frame != still
+            and not pet.speech.isVisible()
+            and pet.mood == "idle"
             and not frame.isNull()
             and not frame.allGray()
             and pet.height() < pet.width()

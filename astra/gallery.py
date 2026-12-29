@@ -27,6 +27,7 @@ STYLE = """
 #divider {background: #eaeaea;}
 #play {color: #fff; background: #404040; border-radius: 9px; padding: 5px 10px;}
 #play:hover, #play:focus {background: #606060;}
+#play:disabled {background: #eeeeee; color: #696969;}
 QToolButton {color: #484848; font-size: 13px; background: white; border-radius: 12px;
              border: 1px solid #e1e1e1; padding: 0;}
 QToolButton:hover, QToolButton:focus {background: #eee; border-color: #aaa;}
@@ -96,7 +97,6 @@ class Gallery(QWidget):
 
         self.try_button = QPushButton("試播")
         self.try_button.setObjectName("play")
-        self.try_button.setToolTip("在桌面上的 Astra 試播目前表情與台詞")
         self.try_button.setCursor(Qt.PointingHandCursor)
         self.try_button.clicked.connect(self.audition)
         panel.addWidget(self.try_button, 0, 2, Qt.AlignTop | Qt.AlignRight)
@@ -140,6 +140,15 @@ class Gallery(QWidget):
             self.group.addButton(button)
             grid.addWidget(button, i // 5, i % 5)
         self.select("happy")
+        self.set_quiet(False)
+
+    def set_quiet(self, quiet):
+        self.try_button.setEnabled(not quiet)
+        self.try_button.setText("靜音" if quiet else "試播")
+        tip = "半身模式保持安靜，切回全身即可試播" if quiet else "在桌面上的 Astra 試播目前表情與台詞"
+        self.try_button.setToolTip(tip)
+        self.portrait.setToolTip(tip)
+        self.portrait.setCursor(Qt.ArrowCursor if quiet else Qt.PointingHandCursor)
 
     def select(self, mood):
         self.mood = mood
@@ -164,6 +173,8 @@ class Gallery(QWidget):
         self.line.setText(self.lines[self.position])
 
     def audition(self):
+        if not self.try_button.isEnabled():
+            return
         self.play.emit(self.mood, self.lines[self.position] if self.lines else "")
         # Some window managers activate the speech bubble despite its no-focus flags.
         self.window().activateWindow()

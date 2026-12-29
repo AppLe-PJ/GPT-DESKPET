@@ -16,7 +16,6 @@ from PySide6.QtGui import (
     QPixmap,
 )
 
-from .appearance import sprite
 from .common import ASSETS
 
 WIDTH, HEIGHT = 1254, 1112
@@ -34,6 +33,35 @@ def atlas():
     if image.isNull():
         raise RuntimeError("Missing desk artwork")
     return image
+
+
+def register_keyboard(hwnd):
+    """Route keyboard activity to the visible desk window, or unregister on None.
+
+    Only the keyboard usage targets this window. WM_INPUT itself is enough to
+    animate the hand, so we never request a raw keystroke or its contents.
+    """
+    import ctypes
+
+    class RawInputDevice(ctypes.Structure):
+        _fields_ = [
+            ("usage_page", ctypes.c_uint16),
+            ("usage", ctypes.c_uint16),
+            ("flags", ctypes.c_uint32),
+            ("target", ctypes.c_void_p),
+        ]
+
+    # Generic Desktop / Keyboard, RIDEV_INPUTSINK or RIDEV_REMOVE.
+    device = RawInputDevice(0x01, 0x06, 0x100 if hwnd is not None else 0x01, hwnd)
+    return bool(
+        ctypes.windll.user32.RegisterRawInputDevices(ctypes.byref(device), 1, ctypes.sizeof(device))
+    )
+
+
+def keyboard_activity(message):
+    from ctypes.wintypes import MSG
+
+    return MSG.from_address(int(message)).message == 0x00FF  # WM_INPUT
 
 
 def pointer():
@@ -66,11 +94,17 @@ def axis(value, origin, extent):
 
 
 class HandMotion:
-    """A damped wrist and two independent button presses. No input history."""
+    """A damped mouse wrist and an independent, short keyboard stroke."""
 
     def __init__(self):
         self.x = self.y = self.tilt = 0.0
-        self.left = self.right = 0.0
+        self.left = self.right = self.key = 0.0
+
+    def type_tap(self):
+        # Coalesce closely spaced press/release notifications. Repeated typing
+        # must let the sleeve rise between strokes instead of holding it down.
+        if self.key <= 0.15:
+            self.key = 1.0
 
     def step(self, dt, x, y, left, right):
         follow = 1 - math.exp(-19 * dt)
@@ -81,10 +115,11 @@ class HandMotion:
         release = math.exp(-15 * dt)
         self.left = 1.0 if left else self.left * release
         self.right = 1.0 if right else self.right * release
+        self.key = max(0.0, self.key - dt * 7)
 
     def wrist(self):
         # At standard size the whole desktop maps to just 19 x 7 logical pixels.
-        return QPointF(369 + self.x * 56, 908 + self.y * 21 + 6 * self.left)
+        return QPointF(369 + self.x * 56, 908 + self.y * 21 + 6 * max(self.left, self.right))
 
 
 def gradient(y1, y2, top, bottom):
@@ -144,28 +179,6 @@ def draw_part(p, rect, x, y, width, scale):
     p.drawPixmap(QRectF(x, y, width, width * rect[3] / rect[2]), image, QRectF(image.rect()))
 
 
-@lru_cache(maxsize=12)
-def symbol(mood, pixels):
-    """Reuse only the tiny accent left of the horn, keeping a single resting face."""
-    mark = QPixmap(300, 415)
-    mark.fill(Qt.transparent)
-    edge = QPainterPath(QPointF(0, 0))
-    edge.lineTo(298, 0)
-    edge.lineTo(298, 211)
-    edge.lineTo(278, 251)
-    edge.lineTo(246, 284)
-    if mood == "surprised":
-        edge.lineTo(246, 354)
-        edge.lineTo(265, 415)
-    else:
-        edge.lineTo(246, 415)
-    edge.lineTo(0, 415)
-    with QPainter(mark) as p:
-        p.setClipPath(edge)
-        p.drawPixmap(0, 0, sprite(mood))
-    return mark.scaledToWidth(pixels, Qt.SmoothTransformation)
-
-
 def accent(p, x, y, pressure):
     if pressure < 0.05:
         return
@@ -180,26 +193,41 @@ def accent(p, x, y, pressure):
 
 def keyboard(p, pixels, tap):
     # The palm overlaps the top row of keycaps. Keep the board on the desk and
-    # move just the sleeve and fingers over it on a right click.
+    # move just the sleeve and fingers over it on each keystroke.
     if tap < 0.5:
         draw_part(p, KEYS, 651, 710, 421, pixels)
         return
     p.save()
     p.setClipRect(QRectF(645, 873, 440, 158))
     draw_part(p, KEYS, 651, 710, 421, pixels)
+    # A small travel shadow makes the key press readable on the smallest pet.
+    p.setOpacity(tap / 20)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#9476b3"))
+    p.drawRoundedRect(QRectF(789, 946, 136, 34), 8, 8)
+    p.setBrush(gradient(954, 978, "#d5c0ee", "#f4edff"))
+    p.drawRoundedRect(QRectF(790, 953, 134, 26), 7, 7)
     p.restore()
     p.save()
     p.translate(0, tap)
-    palm = QPainterPath()
+    # Trace the hem past the keycaps so the rounded cuff is never cut flat.
+    palm = QPainterPath(QPointF(645, 700))
+    palm.lineTo(1085, 700)
+    palm.lineTo(1085, 905)
+    palm.lineTo(1032, 905)
+    palm.quadTo(1013, 878, 996, 883)
+    palm.quadTo(969, 893, 936, 882)
+    palm.lineTo(917, 878)
+    palm.lineTo(645, 876)
+    palm.closeSubpath()
     palm.setFillRule(Qt.WindingFill)
-    palm.addRect(645, 700, 440, 176)
-    palm.addRoundedRect(QRectF(795, 842, 116, 74), 15, 15)
+    palm.addRoundedRect(QRectF(795, 842, 116, 76), 15, 15)
     p.setClipPath(palm)
     draw_part(p, KEYS, 651, 710, 421, pixels)
     p.restore()
 
 
-def draw_desk(p, size, mood, motion, bob):
+def draw_desk(p, size, motion, bob):
     """Render a single pose without changing the system pointer."""
     scale = size.width() / WIDTH
     pixels = scale * p.device().devicePixelRatioF()
@@ -208,13 +236,11 @@ def draw_desk(p, size, mood, motion, bob):
     p.scale(scale, size.height() / HEIGHT)
     offset = 8 + bob / scale
     draw_part(p, BUST, BUST[0], offset, BUST[2], pixels)
-    if mood != "idle":
-        mark = symbol(mood, round(300 * pixels))
-        p.drawPixmap(QRectF(-8, offset - 22, 300, 415), mark, QRectF(mark.rect()))
     table(p)
 
     wrist = motion.wrist()
-    tap = motion.right * 10
+    pressure = min(1.0, motion.key * 1.6)
+    tap = pressure * 20
     sleeve(p, QPointF(469, 800), wrist + QPointF(44, -64))
     sleeve(p, QPointF(779, 801), QPointF(897, 835 + tap))
     p.setPen(Qt.NoPen)
@@ -223,10 +249,10 @@ def draw_desk(p, size, mood, motion, bob):
     p.drawEllipse(QRectF(wrist.x() - 83, wrist.y() + 78, 166, 27))
 
     keyboard(p, pixels, tap)
-    accent(p, 1062, 796, motion.right)
+    accent(p, 1062, 796, pressure)
     p.translate(wrist)
-    p.rotate(-motion.x * 5 - motion.tilt * 3 + motion.left * 3)
+    p.rotate(-motion.x * 5 - motion.tilt * 3 + (motion.left - motion.right) * 3)
     draw_part(p, MOUSE, -96, -182, 270, pixels)
     p.scale(-1, 1)
-    accent(p, 115, -70, motion.left)
+    accent(p, 115, -70, max(motion.left, motion.right))
     p.restore()

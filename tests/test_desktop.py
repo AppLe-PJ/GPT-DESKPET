@@ -1,7 +1,7 @@
 from time import time
 
 import pytest
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtTest import QTest
 
 from astra import browser
@@ -127,9 +127,13 @@ def test_restart_while_docked(app, settings, tmp_path):
     assert first.transition.isVisible()
     QTest.qWait(330)
     assert not first.transition.isVisible()
+    original = first.dock.pos()
+    first.dock.move(original - QPoint(100, 50))
+    first.save()
     first.dock.close()
     second = Desktop(settings, tmp_path)
     assert second.dock.isVisible() and not second.pet.isVisible()
+    assert second.dock.pos() == original
     second.dock.meters[1].click()
     assert second.pet.isVisible()
     second.pet.close()
@@ -326,9 +330,9 @@ def test_gallery_audition_and_journal_state(desktop, app, tmp_path):
     assert notes.editor.isVisible() and not gallery.isVisible()
 
 
-def test_pinned_desk_can_fold_and_restore(desktop, app, settings):
+def test_quiet_desk_can_fold_and_restore(desktop, app, settings):
     pet = desktop.pet
-    pet.set_pinned(True)
+    pet.move_to_corner()
     pet.set_desk_mode(True)
     start = pet.geometry()
     desktop.collapse()
@@ -339,11 +343,134 @@ def test_pinned_desk_can_fold_and_restore(desktop, app, settings):
     app.processEvents()
     assert not desktop.dock.isVisible() and not desktop.transition.isVisible()
     assert pet.isVisible() and pet.animation.isActive() and pet.geometry() == start
-    assert settings.value("deskMode", type=bool) and settings.value("pinned", type=bool)
+    assert settings.value("deskMode", type=bool) and not settings.contains("pinned")
     QTest.mouseDClick(pet, Qt.LeftButton)
     assert desktop.notes.isVisible()
     desktop.notes.preview_button.click()
     gallery = desktop.notes.gallery
     gallery.buttons["happy"].click()
     gallery.try_button.click()
-    assert pet.mood == "happy" and pet.speech.isVisible() and pet.desk_mode
+    assert pet.mood == "idle" and not pet.speech.isVisible() and pet.desk_mode
+    assert not gallery.try_button.isEnabled()
+    gallery.portrait.click()
+    assert not pet.speech.isVisible()
+    pet.set_desk_mode(False)
+    assert gallery.try_button.isEnabled()
+    gallery.try_button.click()
+    assert pet.mood == "happy" and pet.speech.isVisible()
+
+
+def test_typing_while_editing_only_animates_a_visible_desk(desktop):
+    pet = desktop.pet
+    desktop.show_notes()
+    editor = desktop.notes.editor
+    QTest.keyClicks(editor, "a")
+    assert pet.motion.key == 0
+    pet.set_desk_mode(True)
+    pet.animation.stop()
+    QTest.keyClicks(editor, "b")
+    assert pet.motion.key == 1 and editor.toPlainText() == "ab"
+    desktop.collapse()
+    assert not pet.tracking and pet.motion.key == 0
+    QTest.keyClick(desktop.dock, Qt.Key_Shift)
+    assert pet.motion.key == 0
+    desktop.restore()
+    assert pet.tracking
+    pet.set_desk_mode(False)
+    assert not pet.tracking and pet.motion.key == 0
+
+
+def test_note_follows_drag_until_title_drag_and_reattaches_on_reopen(desktop, app, monkeypatch):
+    from PySide6.QtCore import QRect
+
+    # Allow both windows to fit side by side even at 200% offscreen scaling.
+    for module in ("pet", "notebook", "common", "desktop"):
+        monkeypatch.setattr(f"astra.{module}.screen_rect", lambda point: QRect(0, 0, 1280, 800))
+    pet, notes = desktop.pet, desktop.notes
+    pet.move_to_corner()
+    desktop.show_notes()
+    notes.editor.insertPlainText("暫存原稿")
+    initial = notes.pos()
+    center = pet.rect().center()
+    delta = QPoint(-65, -51)
+    QTest.mousePress(pet, Qt.LeftButton, pos=center)
+    QTest.mouseMove(pet, center + delta)
+    assert pet.carrying and notes.pos() == initial + delta
+    QTest.mouseRelease(pet, Qt.LeftButton, pos=center)
+    assert notes.editor.textCursor().position() == 4
+    assert notes.editor.toPlainText() == "暫存原稿"
+    title = QPoint(100, 38)
+    QTest.mouseClick(notes, Qt.LeftButton, pos=title)
+    assert not notes.detached
+    QTest.mousePress(notes, Qt.LeftButton, pos=title)
+    QTest.mouseMove(notes, title + QPoint(32, -35))
+    QTest.mouseRelease(notes, Qt.LeftButton, pos=title)
+    detached = notes.pos()
+    assert notes.detached and detached != initial + delta
+    pet.move_to_corner()
+    pet.set_desk_mode(True)
+    desktop.reposition()
+    assert notes.pos() == detached
+    desktop.show_notes()
+    desktop.show_notes()
+    assert not notes.detached and notes.pos() == initial
+    pet.move(10, 20)
+    app.processEvents()
+    assert notes.x() > pet.x() and notes.y() == pet.screen().availableGeometry().top()
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_drag_either_quota_icon_then_reopen_at_edge(desktop, app, index):
+    dock, pet = desktop.dock, desktop.pet
+    before = pet.pos()
+    desktop.collapse()
+    app.processEvents()
+    edge = dock.pos()
+    meter = dock.meters[index]
+    center = meter.rect().center()
+    meter.show_hint()
+    delta = QPoint(-140, -84)
+    QTest.mousePress(meter, Qt.LeftButton, pos=center)
+    QTest.mouseMove(meter, center + delta)
+    assert dock.pos() == edge + delta and not meter.hint.isVisible()
+    QTest.mouseRelease(meter, Qt.LeftButton, pos=center)
+    assert dock.isVisible() and not pet.isVisible() and not meter.isDown()
+    desktop.reposition()
+    assert dock.pos() == edge + delta
+    QTest.mouseClick(meter, Qt.LeftButton)
+    assert pet.isVisible() and pet.pos() == before
+    desktop.collapse()
+    assert dock.pos() == edge and not dock.moved
+    desktop.restore()
+
+
+def test_drag_capsule_clamps_on_left_and_hint_opens_on_right(desktop, app):
+    desktop.collapse()
+    dock = desktop.dock
+    app.processEvents()
+    center = dock.rect().center()
+    QTest.mousePress(dock, Qt.LeftButton, pos=center)
+    QTest.mouseMove(dock, QPoint(-1200, 20))
+    QTest.mouseRelease(dock, Qt.LeftButton, pos=center)
+    assert dock.pos().x() == dock.screen().availableGeometry().left()
+    first = dock.meters[0]
+    first.show_hint()
+    assert first.hint.geometry().left() > dock.geometry().right()
+    desktop.restore()
+
+
+def test_following_note_clamps_and_prefers_space_above_on_narrow_screen(desktop, monkeypatch):
+    from PySide6.QtCore import QRect
+
+    note = desktop.notes
+    screen = QRect(-640, -50, 640, 780)
+    monkeypatch.setattr("astra.notebook.screen_rect", lambda point: screen)
+    anchor = QRect(-435, 500, 208, 208)
+    note.present(anchor)
+    assert screen.contains(note.geometry())
+    assert note.geometry().bottom() < anchor.top()
+    anchor.moveTopLeft(screen.topLeft())
+    note.follow(anchor)
+    assert screen.contains(note.geometry()) and note.x() > anchor.x()
+    assert note.y() == screen.top()
+    assert not note.detached

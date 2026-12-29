@@ -25,3 +25,21 @@ def clamp(point: QPoint, size: QSize, rect: QRect) -> QPoint:
         max(rect.left(), min(point.x(), rect.right() + 1 - size.width())),
         max(rect.top(), min(point.y(), rect.bottom() + 1 - size.height())),
     )
+
+
+class WindowDrag:
+    """Keep the initial grab point and distinguish a click from a window drag."""
+
+    def __init__(self, window, point):
+        self.start = point
+        self.offset = point - window.pos()
+        self.moved = False
+
+    def update(self, window, point):
+        if not self.moved:
+            distance = (point - self.start).manhattanLength()
+            if distance < QGuiApplication.styleHints().startDragDistance():
+                return False
+            self.moved = True
+        window.move(clamp(point - self.offset, window.size(), screen_rect(point)))
+        return True

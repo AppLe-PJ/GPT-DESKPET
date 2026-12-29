@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from .appearance import Sparkle, WindowButton
-from .common import FLOATING, clamp, screen_rect
+from .common import FLOATING, WindowDrag, clamp, screen_rect
 from .gallery import Gallery
 from .meters import Meter, QuotaDialog
 from .quota import SERVICES
@@ -52,7 +52,10 @@ class Notebook(QWidget):
     def __init__(self, path: Path, quotas):
         super().__init__(None, FLOATING)
         self.path, self.quotas = path, quotas
-        self.offset = None
+        self.drag = None
+        self.detached = False
+        self.on_left = True
+        self.quiet = False
         self.setWindowTitle("Astra · 隨手記")
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(STYLE)
@@ -150,9 +153,15 @@ class Notebook(QWidget):
         p.setBrush(QColor("#f7f7f7"))
         p.drawRoundedRect(rect, 23, 23)
 
+    def set_quiet(self, quiet):
+        self.quiet = quiet
+        if self.gallery is not None:
+            self.gallery.set_quiet(quiet)
+
     def switch_page(self, preview):
         if preview and self.gallery is None:
             self.gallery = Gallery()
+            self.gallery.set_quiet(self.quiet)
             self.gallery.play.connect(self.play)
             self.pages.addWidget(self.gallery)
         self.subtitle.setText("表情集" if preview else "隨手記")
@@ -211,13 +220,34 @@ class Notebook(QWidget):
         else:
             self.preview_button.setChecked(False)
 
-    def present(self, anchor):
+    def follow(self, anchor):
+        """Keep the note by Astra without stealing focus or resetting the editor."""
+        if self.detached:
+            return
         rect = screen_rect(anchor.center())
-        x = anchor.left() - self.width() + 5
-        if x < rect.left():
-            x = anchor.right() - 4
-        pos = QPoint(x, anchor.bottom() - self.height() + 1)
-        self.move(clamp(pos, self.size(), rect))
+        left = anchor.left() - rect.left()
+        right = rect.right() - anchor.right()
+        # Stay on the same side until that side runs out of room.
+        need = self.width() - 5
+        if self.on_left and left < need and right > left:
+            self.on_left = False
+        elif not self.on_left and right < need and left > right:
+            self.on_left = True
+        x = anchor.left() - need if self.on_left else anchor.right() - 4
+        y = anchor.bottom() - self.height() + 1
+        if max(left, right) < need:
+            # On narrower screens, prefer a free spot above or below the pet.
+            if anchor.top() - rect.top() >= self.height():
+                x, y = anchor.center().x() - self.width() // 2, anchor.top() - self.height()
+            elif rect.bottom() - anchor.bottom() >= self.height():
+                x, y = anchor.center().x() - self.width() // 2, anchor.bottom() + 1
+        self.move(clamp(QPoint(x, y), self.size(), rect))
+
+    def present(self, anchor):
+        self.drag = None
+        self.detached = False
+        self.on_left = True
+        self.follow(anchor)
         self.show()
         self.raise_()
         self.activateWindow()
@@ -225,12 +255,12 @@ class Notebook(QWidget):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton and event.position().y() < 64:
-            self.offset = event.globalPosition().toPoint() - self.pos()
+            self.drag = WindowDrag(self, event.globalPosition().toPoint())
 
     def mouseMoveEvent(self, event):
-        if self.offset is not None:
-            point = event.globalPosition().toPoint()
-            self.move(clamp(point - self.offset, self.size(), screen_rect(point)))
+        if self.drag and self.drag.update(self, event.globalPosition().toPoint()):
+            self.detached = True
 
     def mouseReleaseEvent(self, event):
-        self.offset = None
+        if event.button() == Qt.LeftButton:
+            self.drag = None

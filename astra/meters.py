@@ -1,6 +1,6 @@
 """Shared quota controls for the journal and the right edge of the desktop."""
 
-from PySide6.QtCore import QPoint, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 
 from . import browser
 from .appearance import SourcePicker
-from .common import ASSETS, FLOATING, MENU_STYLE, clamp, screen_rect
+from .common import ASSETS, FLOATING, MENU_STYLE, WindowDrag, clamp, screen_rect
 from .providers import AUTO
 from .quota import SERVICES, percent, stamp
 
@@ -268,11 +268,15 @@ class Meter(QAbstractButton):
     def show_hint(self):
         self.hint.resize(self.hint.sizeHint())
         origin = self.mapToGlobal(QPoint())
+        area = screen_rect(origin)
         if self.compact:
-            pos = origin + QPoint(-self.hint.width() - 15, (self.height() - self.hint.height()) // 2)
+            dx = -self.hint.width() - 15
+            if origin.x() + dx < area.left():
+                dx = self.width() + 15
+            pos = origin + QPoint(dx, (self.height() - self.hint.height()) // 2)
         else:
             pos = origin + QPoint(0, self.height() + 4)
-        self.hint.move(clamp(pos, self.hint.size(), screen_rect(origin)))
+        self.hint.move(clamp(pos, self.hint.size(), area))
         self.hint.show()
 
     def enterEvent(self, event):
@@ -346,11 +350,46 @@ class Dock(QWidget):
         layout.setContentsMargins(2, 4, 2, 4)
         layout.setSpacing(0)
         self.meters = []
+        self.drag = None
+        self.moved = False
+        self.installEventFilter(self)
         for key in SERVICES:
             meter = Meter(key, quotas, True)
             meter.clicked.connect(self.restored)
+            meter.installEventFilter(self)
             self.meters.append(meter)
             layout.addWidget(meter)
+        self.menu = QMenu(self)
+        self.menu.setStyleSheet(MENU_STYLE)
+        self.menu.addAction("展開 Astra", self.restored.emit)
+        self.menu.addAction("打開記事本", self.notes.emit)
+        self.menu.addSeparator()
+        self.menu.addAction("結束 Astra", self.exit_requested.emit)
+
+    def eventFilter(self, widget, event):
+        # The buttons cover nearly the entire capsule. Retain their normal click
+        # handling until a drag crosses the system's movement threshold.
+        kind = event.type()
+        if (
+            kind in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick)
+            and event.button() == Qt.LeftButton
+        ):
+            self.drag = WindowDrag(self, event.globalPosition().toPoint())
+        elif self.drag is not None:
+            if kind == QEvent.Enter and self.drag.moved:
+                return True
+            if kind == QEvent.MouseMove and self.drag.update(self, event.globalPosition().toPoint()):
+                self.moved = True
+                for meter in self.meters:
+                    meter.setDown(False)
+                    meter.hint.hide()
+                return True
+            if kind == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton:
+                moved = self.drag.moved
+                self.drag = None
+                if moved:
+                    return True
+        return False
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -367,18 +406,19 @@ class Dock(QWidget):
         p.drawLine(center - 8, self.height() // 2, center + 8, self.height() // 2)
 
     def at_edge(self, anchor):
+        self.moved = False
+        self.drag = None
+        self.fit_screen(anchor)
+        self.show()
+
+    def fit_screen(self, anchor):
+        if self.moved:
+            self.move(clamp(self.pos(), self.size(), screen_rect(self.geometry().center())))
+            return
         screen = screen_rect(anchor)
         y = screen.top() + (screen.height() - self.height()) // 2
         pos = QPoint(screen.right() - self.width(), y)
         self.move(clamp(pos, self.size(), screen))
-        self.show()
 
     def contextMenuEvent(self, event):
-        menu = QMenu(self)
-        menu.setStyleSheet(MENU_STYLE)
-        menu.addAction("展開 Astra", self.restored.emit)
-        menu.addAction("打開記事本", self.notes.emit)
-        menu.addSeparator()
-        menu.addAction("結束 Astra", self.exit_requested.emit)
-        menu.exec(event.globalPos())
-        menu.deleteLater()
+        self.menu.exec(event.globalPos())

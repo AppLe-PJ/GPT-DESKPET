@@ -4,7 +4,7 @@ import math
 import random
 from time import monotonic
 
-from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
@@ -57,6 +57,7 @@ class Speech(QWidget):
 class Pet(QWidget):
     activated = Signal()
     placement_changed = Signal()
+    mode_changed = Signal(bool)
     fold = Signal()
     exit_requested = Signal()
     SIZES = (144, 208, 272)
@@ -66,11 +67,10 @@ class Pet(QWidget):
         self.settings = settings
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setWindowTitle("Astra")
-        self.pinned = settings.value("pinned", False, type=bool)
-        self.pin_screen = settings.value("pinScreen", "", type=str)
+        self.tracking = self.native_typing = False
         self.desk_mode = settings.value("deskMode", False, type=bool)
         self.motion = desk.HandMotion()
-        self.setCursor(Qt.PointingHandCursor if self.pinned else Qt.OpenHandCursor)
+        self.setCursor(Qt.OpenHandCursor)
         self.speech = Speech(self)
         self.preview = {}
         self.sprites = {mood: sprite(mood) for mood in MOODS}
@@ -78,8 +78,6 @@ class Pet(QWidget):
         self.last_mood = ""
         self.start = None
         self.carrying = self.dizzy = False
-        self.angle = self.speed = self.lift = self.vertical_speed = 0.0
-        self.target_angle = 0
         self.frame_time = monotonic()
         self.animation = QTimer(self)
         self.animation.timeout.connect(self.step)
@@ -99,51 +97,40 @@ class Pet(QWidget):
         self.resize_pet(size if size in self.SIZES else 208)
         rect = QApplication.primaryScreen().availableGeometry()
         default = rect.bottomRight() - QPoint(self.width() + 32, self.height() + 18)
-        pos = settings.value("position", default, type=QPoint)
-        self.free_position = pos
-        self.move(pos)
+        self.move(settings.value("position", default, type=QPoint))
         self.fit_screen()
         self.menu = self.build_menu()
+        # Migrate the first preview once. Preserve the visible position, not the lock.
+        if settings.contains("pinned"):
+            if settings.value("pinned", False, type=bool):
+                screen_name = settings.value("pinScreen", "", type=str)
+                monitor = next((m for m in QApplication.screens() if m.name() == screen_name), None)
+                self.place_in_corner(
+                    monitor.availableGeometry() if monitor else screen_rect(self.geometry().center())
+                )
+            settings.remove("pinned")
+            settings.remove("pinScreen")
+            self.save_position()
 
     def save_position(self):
-        if not self.pinned:
-            self.free_position = self.pos()
-        self.settings.setValue("position", self.free_position)
+        self.settings.setValue("position", self.pos())
         self.settings.setValue("size", self.width())
-        self.settings.setValue("pinned", self.pinned)
-        self.settings.setValue("pinScreen", self.pin_screen)
         self.settings.setValue("deskMode", self.desk_mode)
         self.settings.sync()
 
     def fit_screen(self):
-        area = screen_rect(self.geometry().center())
-        pos = self.pos()
-        if self.pinned:
-            for screen in QApplication.screens():
-                if self.pin_screen and screen.name() == self.pin_screen:
-                    area = screen.availableGeometry()
-                    break
-            # Stay inside the work area, including when the taskbar changes sides.
-            pos = area.bottomRight() - QPoint(self.width() - 1, self.height() - 1)
-        self.move(clamp(pos, self.size(), area))
+        self.move(clamp(self.pos(), self.size(), screen_rect(self.geometry().center())))
 
-    def set_pinned(self, pinned):
-        if pinned == self.pinned or self.carrying:
-            return
-        if pinned:
-            self.free_position = self.pos()
-            screen = QApplication.screenAt(self.geometry().center()) or self.screen()
-            self.pin_screen = screen.name()
-        else:
-            self.move(self.free_position)
-        self.pinned = pinned
-        self.pin_action.setText("解除固定" if pinned else "固定在右下角")
-        self.hold.stop()
-        self.start = None
-        self.setCursor(Qt.PointingHandCursor if pinned else Qt.OpenHandCursor)
-        self.fit_screen()
+    def place_in_corner(self, area):
+        target = area.bottomRight() - self.rect().bottomRight()
+        self.move(clamp(target, self.size(), area))
+
+    def move_to_corner(self):
         self.relax()
+        self.place_in_corner(screen_rect(self.geometry().center()))
         self.save_position()
+
+    def moveEvent(self, event):
         self.placement_changed.emit()
 
     def set_desk_mode(self, enabled):
@@ -151,10 +138,14 @@ class Pet(QWidget):
             return
         self.desk_mode = enabled
         self.mode_action.setChecked(enabled)
+        self.talk_action.setVisible(not enabled)
+        self.click.stop()
+        self.track_input(enabled and self.isVisible())
         self.motion = desk.HandMotion()
         self.animation.setInterval(16 if enabled else 40)
         self.relax()
         self.choose_size(self.width())
+        self.mode_changed.emit(enabled)
 
     def resize_pet(self, size):
         height = round(size * desk.HEIGHT / desk.WIDTH) if self.desk_mode else size
@@ -163,9 +154,13 @@ class Pet(QWidget):
 
     def change_size(self, size):
         anchor = self.geometry().center()
+        area = screen_rect(anchor)
+        at_corner = self.geometry().bottomRight() == area.bottomRight()
         self.resize_pet(size)
-        self.move(anchor - self.rect().center())
-        self.fit_screen()
+        if at_corner:
+            self.place_in_corner(area)
+        else:
+            self.move(clamp(anchor - self.rect().center(), self.size(), area))
         self.speech.hide()
         self.update()
 
@@ -177,16 +172,52 @@ class Pet(QWidget):
     def leaveEvent(self, event):
         self.fold_button.hide()
 
+    def track_input(self, active):
+        if self.tracking == active:
+            return
+        self.tracking = active
+        app = QApplication.instance()
+        if active:
+            self.native_typing = app.platformName() == "windows" and desk.register_keyboard(
+                int(self.winId())
+            )
+            if not self.native_typing:
+                app.installEventFilter(self)
+        elif self.native_typing:
+            desk.register_keyboard(None)
+            self.native_typing = False
+        else:
+            app.removeEventFilter(self)
+
+    def nativeEvent(self, event_type, message):
+        if (
+            getattr(self, "native_typing", False)
+            and event_type == b"windows_generic_MSG"
+            and desk.keyboard_activity(message)
+        ):
+            self.motion.type_tap()
+        # Let Qt and Windows process the original message normally.
+        return False, 0
+
+    def eventFilter(self, watched, event):
+        # Local fallback for Qt platforms without Windows keyboard notifications.
+        if self.tracking and event.type() == QEvent.KeyPress:
+            self.motion.type_tap()
+        return False
+
     def showEvent(self, event):
+        self.track_input(self.desk_mode)
         self.frame_time = monotonic()
         self.animation.start(16 if self.desk_mode else 40)
 
     def hideEvent(self, event):
+        self.track_input(False)
         self.animation.stop()
         self.hold.stop()
         self.click.stop()
         self.start = None
         self.carrying = False
+        self.setCursor(Qt.OpenHandCursor)
         self.motion = desk.HandMotion()
         self.relax()
 
@@ -194,15 +225,8 @@ class Pet(QWidget):
         now = monotonic()
         dt = min(0.04, now - self.frame_time)
         self.frame_time = now
-        if self.desk_mode and self.isVisible() and not self.carrying:
+        if self.tracking:
             self.motion.step(dt, *desk.pointer())
-        # A damped pendulum lags behind the hand, then settles on release.
-        self.speed += (105 * (self.target_angle - self.angle) - 13 * self.speed) * dt
-        self.angle += self.speed * dt
-        self.target_angle *= math.exp(-8 * dt)
-        target_lift = self.height() * 0.05 if self.carrying else 0
-        self.vertical_speed += (170 * (target_lift - self.lift) - 12 * self.vertical_speed) * dt
-        self.lift += self.vertical_speed * dt
         self.update()
 
     def paintEvent(self, event):
@@ -214,17 +238,10 @@ class Pet(QWidget):
             p.fillRect(self.width() // 2, 0, self.width() // 2, self.height() // 2, QColor(0, 0, 0, 1))
         side = self.width()
         bob = 0 if self.carrying else 1.8 * math.sin(self.frame_time * 2.2)
-        p.translate(side / 2, side * 0.31 - self.lift + (0 if self.desk_mode else bob))
-        p.rotate(self.angle)
         if self.desk_mode:
-            # Leave room for the corners of the desk during lift and swing.
-            room = max(0.75, 1 - max(0, self.lift) * 2.5 / side - abs(self.angle) * 0.01)
-            p.scale(room, room)
-        p.translate(-side / 2, -side * 0.31)
-        if self.desk_mode:
-            desk.draw_desk(p, self.size(), self.mood, self.motion, bob)
+            desk.draw_desk(p, self.size(), self.motion, bob)
             return
-        # Leave a little room to swing without clipping the horns or feet.
+        p.translate(0, bob)
         pixels = round(side * 0.9 * self.devicePixelRatioF())
         pix = self.preview.get(self.mood)
         if pix is None or pix.width() != pixels:
@@ -233,6 +250,8 @@ class Pet(QWidget):
         p.drawPixmap(QRectF(side * 0.05, side * 0.05, side * 0.9, side * 0.9), pix, QRectF(pix.rect()))
 
     def work_reaction(self, line):
+        if self.desk_mode:
+            return
         if line is None:
             if self.work_speaking:
                 self.relax()
@@ -262,6 +281,8 @@ class Pet(QWidget):
         self.update()
 
     def speak(self, mood, text):
+        if self.desk_mode:
+            return
         self.work_speaking = False
         self.next_line = None
         self.mood = mood
@@ -278,6 +299,8 @@ class Pet(QWidget):
             self.speak(mood, text)
 
     def react(self):
+        if self.desk_mode:
+            return
         self.last_mood, text = reaction(self.last_mood)
         self.speak(self.last_mood, text)
 
@@ -286,63 +309,50 @@ class Pet(QWidget):
             return
         self.click.stop()
         self.start = event.globalPosition().toPoint()
-        self.previous = self.start
         self.offset = self.start - self.pos()
-        self.shake = Shake(self.start.x(), self.start.y())
+        if not self.desk_mode:
+            self.shake = Shake(self.start.x(), self.start.y())
         self.dizzy = False
-        if not self.pinned:
-            self.hold.start()
+        self.hold.start()
 
     def pick_up(self):
-        if self.pinned:
-            return
         self.hold.stop()
+        self.track_input(False)
         self.relax()
         self.setCursor(Qt.ClosedHandCursor)
         self.fold_button.hide()
         self.carrying = True
-        self.mood = "nervous"
-        self.animation.setInterval(16)
+        if not self.desk_mode:
+            self.mood = "nervous"
 
     def mouseMoveEvent(self, event):
         if self.start is None:
             return
         point = event.globalPosition().toPoint()
-        if self.pinned:
-            if (point - self.start).manhattanLength() >= QApplication.startDragDistance():
-                self.start = None
-            return
         if not self.carrying:
             if (point - self.start).manhattanLength() < QApplication.startDragDistance():
                 return
             self.pick_up()
-        dx = point.x() - self.previous.x()
-        self.previous = point
-        self.target_angle = max(-17, min(17, self.target_angle + dx * 0.55))
         self.move(clamp(point - self.offset, self.size(), screen_rect(point)))
-        if self.shake.feed(monotonic(), point.x(), point.y()):
+        if not self.desk_mode and self.shake.feed(monotonic(), point.x(), point.y()):
             self.dizzy = True
             self.mood = "dizzy"
 
     def mouseReleaseEvent(self, event):
         if event.button() != Qt.LeftButton or self.start is None:
             return
-        start = self.start
         self.start = None
         self.hold.stop()
         if not self.carrying:
-            if (
-                self.pinned
-                and (event.globalPosition().toPoint() - start).manhattanLength()
-                >= QApplication.startDragDistance()
-            ):
-                return
-            self.click.start()
+            if not self.desk_mode:
+                self.click.start()
             return
         self.carrying = False
         self.setCursor(Qt.OpenHandCursor)
-        self.animation.setInterval(16 if self.desk_mode else 40)
         self.save_position()
+        if self.desk_mode:
+            self.track_input(self.isVisible())
+            return
         if self.dizzy:
             self.speak("dizzy", random.choice(DIZZY))
         else:
@@ -363,9 +373,10 @@ class Pet(QWidget):
         menu.setStyleSheet(MENU_STYLE)
         menu.addAction("切換記事本", self.activated.emit)
         menu.addAction("收起到右側", self.fold.emit)
-        menu.addAction("跟 Astra 說話", self.react)
+        self.talk_action = menu.addAction("跟 Astra 說話", self.react)
+        self.talk_action.setVisible(not self.desk_mode)
         menu.addSeparator()
-        self.pin_action = menu.addAction("解除固定" if self.pinned else "固定在右下角", self.toggle_pin)
+        menu.addAction("移動到右下角", self.move_to_corner)
         self.mode_action = menu.addAction("半身模式")
         self.mode_action.setCheckable(True)
         self.mode_action.setChecked(self.desk_mode)
@@ -380,9 +391,6 @@ class Pet(QWidget):
         menu.addSeparator()
         menu.addAction("結束 Astra", self.exit_requested.emit)
         return menu
-
-    def toggle_pin(self):
-        self.set_pinned(not self.pinned)
 
     def contextMenuEvent(self, event):
         if not self.carrying:
