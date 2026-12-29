@@ -7,7 +7,7 @@ from time import time
 from PySide6.QtTest import QTest
 
 from astra import browser, providers, quota
-from astra.meters import QuotaHint, QuotaDialog
+from astra.meters import QuotaDialog, QuotaHint
 from astra.quota import Quotas
 
 

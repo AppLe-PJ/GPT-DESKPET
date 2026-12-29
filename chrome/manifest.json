@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Astra · 網頁額度",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "description": "將 Chrome 顯示的 ChatGPT 和 Gemini 方案用量與重設時間傳給這台電腦上的 Astra。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvbBJ2YudQfsBUP8fz6Kqh1EjFS2+28Uj3pGCDiH2g/sc7HAxYdtwl1hZvUbOz0dDn4ysh5rsL8p6XrJ1C6rPsOhfy+7XSKtrPrVPh0zVzOvqZYV2XFP+IYBONDhe7CBuiEQDn/g5qD7M5X0NnI34njzySAo9/U6B6ZxnsZyoXsTpIYAT/xRllD5tOQWO6MgrZNfMoQjEVpHK8/NgVe/Z5ac+sbDnR9Q+tAsE9tAjPTRWIwjXFa5URm0R5DPOFcX9KiusnR17BDCQZtVkDUFWCdg3F0CvDzxyjRdULJTdycNQ8y+BEDJSVQoabp6qs3pI7G3k9cLtIO2M1c1BnWsv3QIDAQAB",
   "permissions": [
