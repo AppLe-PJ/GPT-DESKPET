@@ -1,12 +1,31 @@
 """Fonts and window controls shared by Astra's translucent windows."""
 
+from functools import cache
+
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPainterPath, QPen
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontDatabase,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
 from PySide6.QtWidgets import QAbstractButton, QComboBox, QWidget
 
 from .common import ASSETS
 
 FONT_FILES = ("Nunito-Medium.ttf", "Nunito-Bold.ttf", "Nunito-ExtraBold.ttf", "Huninn-Regular.ttf")
+
+
+@cache
+def sprite(mood):
+    """The pet and the gallery share the same original-resolution artwork."""
+    pix = QPixmap(str(ASSETS / "astra" / f"{mood}.png"))
+    if pix.isNull():
+        raise RuntimeError(f"Missing sprite: {mood}")
+    return pix
 
 
 def configure_fonts(app):
@@ -85,6 +104,11 @@ class WindowButton(QAbstractButton):
         if kind == "fold":
             self.setFixedSize(64, 28)
             self.setText("收起")
+        elif kind == "gallery":
+            self.setFixedSize(64, 28)
+            self.setCheckable(True)
+            self.setText("預覽")
+            self.setToolTip("預覽表情與台詞")
         elif kind == "close":
             self.setFixedSize(28, 28)
             self.setAccessibleName("關閉記事本")
@@ -105,7 +129,7 @@ class WindowButton(QAbstractButton):
             if not self.isDown():
                 p.setBrush(QColor("#efefef" if active else "#ffffff"))
             p.drawEllipse(box.adjusted(0.75, 0.75, -0.75, -0.75))
-        elif kind == "fold" or active:
+        elif kind in {"fold", "gallery"} or active:
             p.drawRoundedRect(box, 9, 9)
 
         center = box.center()
@@ -113,6 +137,10 @@ class WindowButton(QAbstractButton):
             p.setPen(QColor("#363636"))
             p.drawText(box.adjusted(0, 0, -14, 0), Qt.AlignCenter, self.text())
             center += QPointF(16, 0)
+        elif kind == "gallery":
+            p.setPen(QColor("#363636"))
+            p.drawText(box.adjusted(18, 0, 0, 0), Qt.AlignCenter, self.text())
+            center -= QPointF(16, 0)
         p.translate(center)
         p.setPen(
             QPen(
@@ -123,7 +151,21 @@ class WindowButton(QAbstractButton):
                 Qt.RoundJoin,
             )
         )
-        if kind == "close":
+        if kind == "gallery":
+            if self.isChecked():
+                p.rotate(180)
+                draw_chevron(p, 4)
+            else:
+                eye = QPainterPath(QPointF(-7, 0))
+                eye.cubicTo(-3.5, -6, 3.5, -6, 7, 0)
+                eye.cubicTo(3.5, 6, -3.5, 6, -7, 0)
+                p.setBrush(Qt.NoBrush)
+                p.setPen(QPen(QColor("#444444"), 1.25))
+                p.drawPath(eye)
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor("#444444"))
+                p.drawEllipse(QPointF(), 2, 2)
+        elif kind == "close":
             p.drawLine(-4, -4, 4, 4)
             p.drawLine(-4, 4, 4, -4)
         else:

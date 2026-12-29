@@ -14,12 +14,14 @@ from PySide6.QtWidgets import (
     QLabel,
     QPlainTextEdit,
     QPushButton,
+    QStackedLayout,
     QVBoxLayout,
     QWidget,
 )
 
 from .appearance import Sparkle, WindowButton
 from .common import FLOATING, clamp, screen_rect
+from .gallery import Gallery
 from .meters import Meter, QuotaDialog
 from .quota import SERVICES
 from .work_ui import WorkRow
@@ -45,6 +47,7 @@ QScrollBar::add-line, QScrollBar::sub-line {height:0;}
 
 class Notebook(QWidget):
     fold = Signal()
+    play = Signal(str, str)
 
     def __init__(self, path: Path, quotas):
         super().__init__(None, FLOATING)
@@ -60,12 +63,16 @@ class Notebook(QWidget):
         header = QHBoxLayout()
         header.setSpacing(7)
         header.addWidget(Sparkle())
-        for name, text in (("name", "Astra"), ("subtitle", "隨手記")):
-            label = QLabel(text)
-            label.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
-            label.setObjectName(name)
-            header.addWidget(label)
+        title = QLabel("Astra")
+        title.setObjectName("name")
+        header.addWidget(title)
+        self.subtitle = QLabel("隨手記")
+        self.subtitle.setObjectName("subtitle")
+        header.addWidget(self.subtitle)
         header.addStretch()
+        self.preview_button = WindowButton("gallery")
+        self.preview_button.toggled.connect(self.switch_page)
+        header.addWidget(self.preview_button)
         fold = WindowButton("fold")
         fold.setToolTip("縮到螢幕右側")
         fold.clicked.connect(self.fold)
@@ -76,6 +83,14 @@ class Notebook(QWidget):
         header.addWidget(close)
         layout.addLayout(header)
 
+        self.pages = QStackedLayout()
+        layout.addLayout(self.pages, 1)
+        self.gallery = None
+        journal = QWidget()
+        self.pages.addWidget(journal)
+        body = QVBoxLayout(journal)
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(12)
         cards = QHBoxLayout()
         cards.setSpacing(10)
         self.meters = []
@@ -84,14 +99,14 @@ class Notebook(QWidget):
             card.clicked.connect(lambda checked=False, m=card: self.configure(m))
             self.meters.append(card)
             cards.addWidget(card)
-        layout.addLayout(cards)
+        body.addLayout(cards)
         self.work = WorkRow()
-        layout.addWidget(self.work)
+        body.addWidget(self.work)
         self.editor = QPlainTextEdit()
         self.editor.setPlaceholderText("今天有什麼想記下來？")
         self.editor.setAccessibleName("隨手記")
         self.editor.setTabChangesFocus(True)
-        layout.addWidget(self.editor, 1)
+        body.addWidget(self.editor, 1)
         footer = QHBoxLayout()
         self.status = QLabel()
         self.status.setObjectName("status")
@@ -103,14 +118,14 @@ class Notebook(QWidget):
         self.copy = QPushButton("複製全文")
         self.copy.clicked.connect(self.copy_note)
         footer.addWidget(self.copy)
-        layout.addLayout(footer)
+        body.addLayout(footer)
 
         self.autosave = QTimer(self, singleShot=True, interval=350)
         self.autosave.timeout.connect(self.flush)
         self.copied = QTimer(self, singleShot=True, interval=1500)
         self.copied.timeout.connect(lambda: self.copy.setText("複製全文"))
         self.save_key = QShortcut(QKeySequence.Save, self, activated=self.flush)
-        self.dismiss = QShortcut(QKeySequence(Qt.Key_Escape), self, activated=self.close)
+        self.dismiss = QShortcut(QKeySequence(Qt.Key_Escape), self, activated=self.back_or_close)
         try:
             self.editor.setPlainText(path.read_text(encoding="utf-8"))
             self.status.setText("已存於本機")
@@ -134,6 +149,24 @@ class Notebook(QWidget):
         p.setPen(QPen(QColor("#cccccc"), 1))
         p.setBrush(QColor("#f7f7f7"))
         p.drawRoundedRect(rect, 23, 23)
+
+    def switch_page(self, preview):
+        if preview and self.gallery is None:
+            self.gallery = Gallery()
+            self.gallery.play.connect(self.play)
+            self.pages.addWidget(self.gallery)
+        self.subtitle.setText("表情集" if preview else "隨手記")
+        self.preview_button.setText("返回" if preview else "預覽")
+        self.preview_button.setToolTip("回到隨手記  Esc" if preview else "預覽表情與台詞")
+        self.pages.setCurrentIndex(1 if preview else 0)
+        if not preview:
+            self.editor.setFocus()
+
+    def back_or_close(self):
+        if self.preview_button.isChecked():
+            self.preview_button.setChecked(False)
+        else:
+            self.close()
 
     def configure(self, meter):
         meter.hint.hide()
@@ -175,6 +208,8 @@ class Notebook(QWidget):
     def closeEvent(self, event):
         if not self.flush():
             event.ignore()
+        else:
+            self.preview_button.setChecked(False)
 
     def present(self, anchor):
         rect = screen_rect(anchor.center())

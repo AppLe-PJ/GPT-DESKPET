@@ -3,6 +3,18 @@
 from collections import deque
 from random import choice
 
+MOODS = {
+    "idle": "待機",
+    "happy": "開心",
+    "shy": "害羞",
+    "curious": "好奇",
+    "nervous": "緊張",
+    "angry": "生氣",
+    "sleepy": "想睡",
+    "resigned": "無奈",
+    "surprised": "驚訝",
+    "dizzy": "暈眩",
+}
 LINES = {
     "happy": ("嗯，再摸一下也可以。", "今天也有好好努力呢。", "這顆星星送你。"),
     "shy": ("我才沒有在等你。", "被發現了……", "龍角不能一直摸啦。"),
@@ -14,6 +26,27 @@ LINES = {
     "surprised": ("欸！什麼時候來的？", "嚇我一跳，尾巴都捲起來了。"),
 }
 DIZZY = ("……桌面怎麼在轉？", "先、先讓我站穩。", "我看到兩個你了……")
+LANDING = ("著陸成功！", "這裡的風景不錯。")
+WORK_LINES = {
+    "working": ("curious", "開工啦，我幫你看著。"),
+    "running": ("shy", "測試中……尾巴先收好。"),
+    "failed": ("nervous", "這次測試沒過，先別急。"),
+    "passed": ("happy", "這次測試過了。星星給你！"),
+    "done": ("happy", "這一輪結束了，伸個懶腰吧。"),
+    "stopped": ("resigned", "先停在這裡吧。"),
+    "error": ("surprised", "咦？這次任務出了點狀況。"),
+    "unknown": ("curious", "還沒確認測試結果喔。"),
+}
+
+
+def preview_lines(mood):
+    """Include gesture and work reactions without changing the random click pool."""
+    lines = LINES.get(mood, ())
+    if mood == "dizzy":
+        lines += DIZZY
+    elif mood == "surprised":
+        lines += LANDING
+    return lines + tuple(text for key, text in WORK_LINES.values() if key == mood)
 
 
 def reaction(previous):

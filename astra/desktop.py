@@ -18,6 +18,7 @@ class Desktop:
         self.quotas = Quotas(settings)
         self.notes = Notebook(data / "note.txt", self.quotas)
         self.notes.work.reaction.connect(self.pet.work_reaction)
+        self.notes.play.connect(self.pet.preview_reaction)
         self.dock = Dock(self.quotas)
         self.pet.activated.connect(self.show_notes)
         self.pet.fold.connect(self.collapse)

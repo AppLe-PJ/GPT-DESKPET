@@ -4,9 +4,23 @@
 
 Astra 會待在桌面最上層。可以拖著她到處走、跟她說話，也可以讓她縮到右側，只留下兩個方案額度圓環。
 
-## 試用分支 · 觀察 Codex 工作
+## 試用分支 · 表情集與 Codex 工作
 
-這項功能只在 `preview/codex-work-status` 分支（`0.8.1+work.1`）。先結束原來的 Astra，登入 GitHub 後，從[這個分支最近成功的 Windows 建置](https://github.com/AppLe-PJ/GPT-DESKPET/actions/workflows/windows.yml?query=branch%3Apreview%2Fcodex-work-status+is%3Asuccess) 下載 **Artifacts** 裡的 `Astra-Windows-x64`，解壓縮到新資料夾後執行 `Astra.exe`。試用版與正式版共用原來的筆記和設定。要換回正式版，結束試用版再啟動原來的 Astra。
+本次調整在 `preview/codex-work-status` 分支（`0.8.1+work.2`）。先結束原來的 Astra，登入 GitHub 後，從[這個分支最近成功的 Windows 建置](https://github.com/AppLe-PJ/GPT-DESKPET/actions/workflows/windows.yml?query=branch%3Apreview%2Fcodex-work-status+is%3Asuccess) 下載 **Artifacts** 裡的 `Astra-Windows-x64`，解壓縮到新資料夾後執行 `Astra.exe`。試用版與正式版共用原來的筆記和設定。要換回正式版，結束試用版再啟動原來的 Astra。
+
+### 預覽表情與台詞
+
+雙擊 Astra，在隨手記標題列按「預覽」。點下方縮圖選擇表情，用台詞兩側的箭頭換句子。按「試播」或點上方大圖，桌面上的 Astra 就會做出相同表情、說出這句話。待機會安靜地收起對話泡泡。
+
+表情集收錄 10 種表情、32 句台詞，包含單擊、落地、暈眩與工作反應。無需連接 Codex。按「返回」或 Esc 回到原本的筆記，內容與游標位置會保留。
+
+![表情集與桌面試播](docs/Astra-gallery.png)
+
+收起後，灰階額度膠囊會停在目前螢幕可用範圍的**右側中央**。尺寸從 60 × 116 改為 44 × 124。移到任一圓環上才會顯示數字，點一下就能在原來的位置展開 Astra。
+
+![右側中央的額度膠囊](docs/Astra-slim.png)
+
+### 觀察 Codex 工作
 
 1. 雙擊 Astra，在「Codex 工作」按「選擇專案」。想先看表情，可以按「試播反應」，不需要連線或開啟 Codex。
 2. 在對話框按「選擇專案」，選取本機 Codex 的工作目錄。接著在同一個資料夾開一輪新任務，例如請 Codex 執行專案現有的測試。
@@ -22,7 +36,7 @@ Astra 會待在桌面最上層。可以拖著她到處走、跟她說話，也�
 - 只查最近 7 天日期資料夾內、啟用後有更新的 12 份最新紀錄。多個工作階段顯示最近的事件。為限制讀取量，每個檔案單次最多處理末尾 1 MiB，每行最多 256 KiB。若舊對話沒有反應，可在原專案開新對話。沒有本機紀錄、檔案寫入延遲、過大的事件或 Codex 改版都可能漏掉事件。
 - 依可辨識的獨立測試指令與結束碼判斷，例如 `python -m pytest`、`python -m unittest`、`npm test`、`node --test`、`go test` 和 `dotnet test`。零代表該指令成功，非零也可能是環境或工具錯誤。自訂腳本、串接指令、一般終端機與 GitHub Actions 的測試可能無法辨識。不從對話、用量或輸出文字推測測試結果。
 
-## Windows 10／11 x64
+## 正式版 · Windows 10／11 x64
 
 [下載正式版 Windows 程式](https://github.com/AppLe-PJ/GPT-DESKPET/releases/latest/download/Astra-Windows-x64.zip) · [歷史版本](https://github.com/AppLe-PJ/GPT-DESKPET/tags)
 
@@ -43,7 +57,7 @@ Astra 會待在桌面最上層。可以拖著她到處走、跟她說話，也�
 
 筆記自動保存在本機，也可按 Ctrl+S。Windows 預設資料夾為 `%LOCALAPPDATA%\GPT-DESKPET\Astra`。其中 `note.txt` 是 UTF-8 純文字，沒有加密或上傳。更換版本前請先結束舊版。
 
-## 桌面畫面
+## 正式版桌面畫面
 
 雙擊 Astra 可在旁邊開啟隨手記。下圖使用測試資料示範。
 
@@ -53,7 +67,7 @@ Astra 會待在桌面最上層。可以拖著她到處走、跟她說話，也�
 
 收起後兩個圖示和圓環會併入右側的灰階膠囊。滑鼠移到圖示上，圓角提示框才會顯示數字。
 
-![收起狀態](docs/Astra-compact.png)
+![正式版收起狀態](docs/Astra-compact.png)
 
 ![Codex 提示框](docs/Astra-codex.png) ![Gemini 提示框](docs/Astra-dock.png)
 

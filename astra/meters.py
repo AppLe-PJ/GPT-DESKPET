@@ -246,7 +246,11 @@ class Meter(QAbstractButton):
         super().__init__()
         self.key, self.quotas, self.compact = key, quotas, compact
         self.setCursor(Qt.PointingHandCursor)
-        self.setFixedSize(46 if compact else 163, 46 if compact else 70)
+        if compact:
+            # Each half remains a full-height click target around the smaller icon.
+            self.setFixedSize(40, 58)
+        else:
+            self.setFixedSize(163, 70)
         svg = (ASSETS / "icons" / f"{key}.svg").read_bytes()
         self.logo = QSvgRenderer(svg.replace(b"currentColor", b"#383838"), self)
         self.hint = QuotaHint(self)
@@ -294,21 +298,22 @@ class Meter(QAbstractButton):
             p.setPen(QPen(QColor("#b0b0b0" if hover else "#dedede"), 1))
             p.setBrush(QColor("#f5f5f5" if hover else "#fefefe"))
             p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 15, 15)
-        cx, cy = (23, 23) if self.compact else (32, 35)
-        ring = QRectF(cx - 18, cy - 18, 36, 36)
+        cx, cy = (self.width() / 2, self.height() / 2) if self.compact else (32, 35)
+        radius, stroke, icon = (14, 2.25, 17) if self.compact else (18, 2.75, 21)
+        ring = QRectF(cx - radius, cy - radius, radius * 2, radius * 2)
         p.setBrush(QColor("#f1f1f1" if hover else "#ffffff"))
-        p.setPen(QPen(QColor("#d1d1d1" if hover else "#e2e2e2"), 2.75))
+        p.setPen(QPen(QColor("#d1d1d1" if hover else "#e2e2e2"), stroke))
         p.drawEllipse(ring)
         value = self.reading.remaining
         if value is not None and value > 0:
             color = "#313131" if hover else "#626262"
             style = Qt.DashLine if self.reading.stale else Qt.SolidLine
-            p.setPen(QPen(QColor(color), 2.75, style, Qt.RoundCap))
+            p.setPen(QPen(QColor(color), stroke, style, Qt.RoundCap))
             p.drawArc(ring, 90 * 16, -round(360 * 16 * value / 100))
         elif value is None:
             p.setPen(QPen(QColor("#929292"), 1.5, Qt.DotLine))
             p.drawEllipse(ring)
-        self.logo.render(p, QRectF(cx - 10.5, cy - 10.5, 21, 21))
+        self.logo.render(p, QRectF(cx - icon / 2, cy - icon / 2, icon, icon))
         if self.compact:
             return
         font = QFont(self.font())
@@ -336,10 +341,10 @@ class Dock(QWidget):
         super().__init__(None, FLOATING | Qt.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setWindowTitle("Astra")
-        self.setFixedSize(60, 116)
+        self.setFixedSize(44, 124)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(7, 8, 7, 8)
-        layout.setSpacing(8)
+        layout.setContentsMargins(2, 4, 2, 4)
+        layout.setSpacing(0)
         self.meters = []
         for key in SERVICES:
             meter = Meter(key, quotas, True)
@@ -358,11 +363,13 @@ class Dock(QWidget):
         p.setBrush(QColor("#fafafa"))
         p.drawRoundedRect(capsule, radius, radius)
         p.setPen(QPen(QColor("#dedede"), 1))
-        p.drawLine(19, self.height() // 2, self.width() - 19, self.height() // 2)
+        center = self.width() // 2
+        p.drawLine(center - 8, self.height() // 2, center + 8, self.height() // 2)
 
     def at_edge(self, anchor):
         screen = screen_rect(anchor)
-        pos = QPoint(screen.right() - self.width(), anchor.y() - self.height() // 2)
+        y = screen.top() + (screen.height() - self.height()) // 2
+        pos = QPoint(screen.right() - self.width(), y)
         self.move(clamp(pos, self.size(), screen))
         self.show()
 

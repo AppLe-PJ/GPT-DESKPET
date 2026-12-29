@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from .behavior import WORK_LINES
 from .meters import FORM_STYLE
 from .observer import ProjectFeed
 from .work import Status
@@ -31,16 +32,6 @@ TASK = {
     "unavailable": "讀取中斷，重試中",
 }
 TEST = {"running": "測試中", "failed": "測試失敗", "passed": "測試通過", "unknown": "結果未知"}
-LINES = {
-    "working": ("curious", "開工啦，我幫你看著。"),
-    "running": ("shy", "測試中……尾巴先收好。"),
-    "failed": ("nervous", "這次測試沒過，先別急。"),
-    "passed": ("happy", "這次測試過了。星星給你！"),
-    "done": ("happy", "這一輪結束了，伸個懶腰吧。"),
-    "stopped": ("resigned", "先停在這裡吧。"),
-    "error": ("surprised", "咦？這次任務出了點狀況。"),
-    "unknown": ("curious", "還沒確認測試結果喔。"),
-}
 DEMO = (
     Status("working"),
     Status("working", "running"),
@@ -161,8 +152,8 @@ class WorkRow(QFrame):
             if previous.test == status.test:
                 return
             key = status.test
-        if key in LINES and (previous.task, previous.test) != (status.task, status.test):
-            self.reaction.emit(LINES[key])
+        if key in WORK_LINES and (previous.task, previous.test) != (status.task, status.test):
+            self.reaction.emit(WORK_LINES[key])
 
     def configure(self):
         if self.demo is not None:

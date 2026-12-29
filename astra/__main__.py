@@ -27,11 +27,26 @@ def smoke(app, desktop):
         work_ok = desktop.pet.mood == "curious" and desktop.notes.work.feed is None
         grayscale = desktop.notes.grab().toImage().allGray()
         desktop.notes.work.stop()
+        desktop.notes.preview_button.click()
+        gallery = desktop.notes.gallery
+        gallery.buttons["dizzy"].click()
+        gallery.next.click()
+        gallery.try_button.click()
+        app.processEvents()
+        gallery_ok = (
+            gallery.isVisible()
+            and desktop.pet.mood == "dizzy"
+            and desktop.pet.speech.text == gallery.line.text()
+            and all(not button.icon().isNull() for button in gallery.buttons.values())
+        )
         desktop.collapse()
         app.processEvents()
+        work_area = desktop.dock.screen().availableGeometry()
         ok = (
             work_ok
+            and gallery_ok
             and desktop.dock.isVisible()
+            and abs(desktop.dock.geometry().center().y() - work_area.center().y()) <= 1
             and all(m.logo.isValid() for m in desktop.dock.meters)
             and desktop.notes.path.read_text(encoding="utf-8") == "Astra 測試"
             and Path(__file__).with_name("gemini.mjs").exists()

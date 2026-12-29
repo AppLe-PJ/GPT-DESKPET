@@ -5,12 +5,12 @@ import random
 from time import monotonic
 
 from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
-from .appearance import WindowButton
-from .behavior import DIZZY, LINES, Shake, reaction
-from .common import ASSETS, FLOATING, MENU_STYLE, clamp, screen_rect
+from .appearance import WindowButton, sprite
+from .behavior import DIZZY, LANDING, MOODS, Shake, reaction
+from .common import FLOATING, MENU_STYLE, clamp, screen_rect
 
 
 class Speech(QWidget):
@@ -67,12 +67,7 @@ class Pet(QWidget):
         self.setCursor(Qt.OpenHandCursor)
         self.speech = Speech(self)
         self.preview = {}
-        self.sprites = {}
-        for key in ("idle", "dizzy", *LINES):
-            pix = QPixmap(str(ASSETS / "astra" / f"{key}.png"))
-            if pix.isNull():
-                raise RuntimeError(f"Missing sprite: {key}")
-            self.sprites[key] = pix
+        self.sprites = {mood: sprite(mood) for mood in MOODS}
         self.mood = "idle"
         self.last_mood = ""
         self.start = None
@@ -204,6 +199,14 @@ class Pet(QWidget):
         self.rest.start()
         self.update()
 
+    def preview_reaction(self, mood, text):
+        if not self.isVisible() or self.start is not None or self.carrying or self.click.isActive():
+            return
+        if mood == "idle":
+            self.relax()
+        else:
+            self.speak(mood, text)
+
     def react(self):
         self.last_mood, text = reaction(self.last_mood)
         self.speak(self.last_mood, text)
@@ -259,7 +262,7 @@ class Pet(QWidget):
         if self.dizzy:
             self.speak("dizzy", random.choice(DIZZY))
         else:
-            self.speak("surprised", random.choice(("著陸成功！", "這裡的風景不錯。")))
+            self.speak("surprised", random.choice(LANDING))
 
     def mouseDoubleClickEvent(self, event):
         if event.button() == Qt.LeftButton:

@@ -212,3 +212,115 @@ def test_end_of_turn_keeps_failed_test_reaction_and_skips_stale_work(desktop):
     row.present(Status("stopped", "", time()))
     assert desktop.pet.mood == "resigned"
     row.stop()
+
+
+def test_slim_dock_centers_on_the_current_work_area(desktop, app, monkeypatch):
+    from PySide6.QtCore import QPoint, QRect
+
+    desk = desktop
+    screen = app.primaryScreen().availableGeometry()
+    for anchor in (screen.topLeft(), screen.bottomRight()):
+        desk.dock.at_edge(anchor)
+        app.processEvents()
+        assert abs(desk.dock.geometry().center().y() - screen.center().y()) <= 1
+        assert desk.dock.geometry().right() == screen.right() - 1
+        assert desk.dock.width() < 60 and desk.dock.height() > 116
+        first, second = desk.dock.meters
+        assert first.geometry().center().x() == second.geometry().center().x()
+        assert first.geometry().bottom() + 1 == second.y()
+        assert first.width() >= 36 and first.height() >= 46
+
+    # The work area can have a negative origin and an asymmetric taskbar inset.
+    monitor = QRect(-1920, -120, 1920, 1040)
+    seen = []
+    monkeypatch.setattr("astra.meters.screen_rect", lambda point: seen.append(point) or monitor)
+    anchor = QPoint(-500, -80)
+    desk.dock.at_edge(anchor)
+    assert seen == [anchor]
+    assert desk.dock.geometry().center().y() == monitor.center().y()
+    assert desk.dock.geometry().right() == monitor.right() - 1
+
+
+def test_gallery_can_browse_every_expression_and_line(desktop, app):
+    from astra.behavior import DIZZY, LANDING, LINES, MOODS, WORK_LINES
+
+    notes, pet = desktop.notes, desktop.pet
+    QTest.mouseDClick(pet, Qt.LeftButton)
+    assert notes.preview_button.isVisible()
+    assert notes.preview_button.x() > notes.subtitle.geometry().right()
+    assert notes.preview_button.text() == "預覽"
+    QTest.mouseClick(notes.preview_button, Qt.LeftButton)
+    app.processEvents()
+    gallery = notes.gallery
+    assert gallery.isVisible() and not notes.editor.isVisible()
+    assert set(gallery.buttons) == set(pet.sprites) == set(MOODS)
+    assert notes.preview_button.text() == "返回"
+    assert notes.preview_button.grab().toImage().allGray()
+    expected = {(mood, line) for mood, lines in LINES.items() for line in lines}
+    expected.update(("dizzy", line) for line in DIZZY)
+    expected.update(("surprised", line) for line in LANDING)
+    expected.update(WORK_LINES.values())
+    seen = set()
+    for mood, button in gallery.buttons.items():
+        QTest.mouseClick(button, Qt.LeftButton)
+        app.processEvents()
+        assert gallery.group.checkedButton() == button
+        assert gallery.portrait.icon().cacheKey() == button.icon().cacheKey()
+        assert not button.icon().isNull()
+        assert gallery.title.text() == MOODS[mood]
+        assert gallery.rect().contains(button.geometry())
+        if mood == "idle":
+            assert not gallery.next.isVisible() and not gallery.previous.isVisible()
+            continue
+        assert gallery.next.isVisible() and gallery.previous.isVisible()
+        first = gallery.line.text()
+        for _ in range(len(gallery.lines)):
+            line = gallery.line.text()
+            assert gallery.line.fontMetrics().horizontalAdvance(line) <= gallery.line.width()
+            seen.add((mood, line))
+            gallery.next.click()
+        assert gallery.line.text() == first
+        gallery.previous.click()
+        assert gallery.line.text() == gallery.lines[-1]
+    assert seen == expected
+    assert pet.mood == "idle" and not pet.speech.isVisible()
+    assert notes.work.feed is None
+    for mood, button in gallery.buttons.items():
+        button.click()
+        for text in gallery.lines:
+            gallery.try_button.click()
+            assert pet.mood == mood and pet.speech.text == text
+            gallery.next.click()
+    assert notes.work.feed is None
+
+
+def test_gallery_audition_and_journal_state(desktop, app, tmp_path):
+    notes, pet = desktop.notes, desktop.pet
+    desktop.show_notes()
+    notes.editor.insertPlainText("測試草稿")
+    cursor = notes.editor.textCursor()
+    cursor.setPosition(2)
+    notes.editor.setTextCursor(cursor)
+    notes.preview_button.click()
+    gallery = notes.gallery
+    gallery.buttons["dizzy"].click()
+    gallery.next.click()
+    gallery.try_button.click()
+    assert pet.mood == "dizzy" and pet.speech.text == gallery.line.text()
+    assert pet.speech.isVisible() and not pet.carrying
+    assert pet.last_mood == ""
+    gallery.buttons["idle"].click()
+    gallery.portrait.click()
+    assert not pet.speech.isVisible() and pet.mood == "idle"
+    QTest.qWait(450)
+    assert (tmp_path / "note.txt").read_text(encoding="utf-8") == "測試草稿"
+    QTest.keyClick(notes, Qt.Key_Escape)
+    app.processEvents()
+    assert notes.isVisible() and notes.editor.isVisible()
+    assert notes.editor.textCursor().position() == 2
+    assert notes.editor.toPlainText() == "測試草稿"
+    notes.preview_button.click()
+    desktop.collapse()
+    assert not gallery.isVisible() and not notes.isVisible()
+    desktop.show_notes()
+    assert notes.editor.isVisible() and not gallery.isVisible()
