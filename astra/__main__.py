@@ -22,11 +22,16 @@ def smoke(app, desktop):
         desktop.show_notes()
         desktop.notes.editor.insertPlainText("Astra 測試")
         app.processEvents()
+        desktop.notes.work.preview()
+        app.processEvents()
+        work_ok = desktop.pet.mood == "curious" and desktop.notes.work.feed is None
         grayscale = desktop.notes.grab().toImage().allGray()
+        desktop.notes.work.stop()
         desktop.collapse()
         app.processEvents()
         ok = (
-            desktop.dock.isVisible()
+            work_ok
+            and desktop.dock.isVisible()
             and all(m.logo.isValid() for m in desktop.dock.meters)
             and desktop.notes.path.read_text(encoding="utf-8") == "Astra 測試"
             and Path(__file__).with_name("gemini.mjs").exists()

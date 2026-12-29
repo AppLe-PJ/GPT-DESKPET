@@ -1,4 +1,4 @@
-"""Opt-in CLI quota reads. The app never opens authentication or conversation files."""
+"""Opt-in CLI quota reads. Quota providers never open authentication or conversation files."""
 
 import json
 import math

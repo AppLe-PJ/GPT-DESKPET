@@ -9,6 +9,8 @@ from astra.desktop import Desktop
 from astra.meters import QuotaDialog
 from astra.notebook import Notebook
 from astra.quota import Quotas
+from astra.work import Status
+from astra.work_ui import WorkDialog
 
 
 def update(quotas, product, value, reset=0):
@@ -22,6 +24,7 @@ def desktop(app, settings, tmp_path):
     desk = Desktop(settings, tmp_path)
     app.processEvents()
     yield desk
+    desk.notes.work.stop()
     desk.notes.close()
     desk.pet.close()
     desk.dock.close()
@@ -132,3 +135,80 @@ def test_restart_while_docked(app, settings, tmp_path):
     second.pet.close()
     first.quotas.shutdown()
     second.quotas.shutdown()
+
+
+def test_work_preview_and_gestures(desktop, app):
+    desk = desktop
+    desk.show_notes()
+    row = desk.notes.work
+    assert row.feed is None and not row.timer.isActive()
+    row.preview()
+    assert desk.pet.mood == "curious" and row.feed is None
+    row.tick()
+    row.tick()
+    assert row.status.test == "failed"
+    desk.pet.finish_speech()
+    assert desk.pet.mood == "nervous" and desk.pet.speech.isVisible()
+    row.action.click()
+    assert not desk.pet.speech.isVisible() and not row.timer.isActive()
+
+    QTest.mousePress(desk.pet, Qt.LeftButton)
+    desk.pet.pick_up()
+    row.preview()
+    assert desk.pet.carrying and desk.pet.mood == "nervous"
+    QTest.mouseRelease(desk.pet, Qt.LeftButton)
+    row.tick()
+    assert desk.pet.mood == "surprised"
+    desk.collapse()
+    row.tick()
+    assert not desk.pet.speech.isVisible() and desk.dock.isVisible()
+    desk.restore()
+    assert desk.pet.mood == "idle"
+    row.stop()
+
+
+def test_work_dialog_and_async_switch(desktop, app, tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "fixture-home"))
+    desk = desktop
+    row = desk.notes.work
+    desk.show_notes()
+    for project in (None, tmp_path / ("long-project-" * 8)):
+        if project:
+            row.observe(project)
+        dialog = WorkDialog(row)
+        dialog.show()
+        app.processEvents()
+        assert dialog.hint.height() >= dialog.hint.heightForWidth(dialog.hint.width())
+        assert dialog.grab().toImage().allGray()
+        dialog.close()
+
+    previous = row.feed
+    row.observe(tmp_path / "new")
+    row.received(previous, Status("done", "passed", time()))
+    for _ in range(100):
+        if row.status.task == "missing":
+            break
+        QTest.qWait(20)
+    assert row.name.text() == "new" and row.status.task == "missing"
+    assert desk.pet.mood == "idle"
+    # Ignore events that were in flight when the user clicked stop.
+    previous = row.feed
+    row.stop()
+    row.received(previous, Status("working", "failed", time()))
+    assert row.status == Status() and not row.timer.isActive()
+    assert desk.pet.mood == "idle"
+    assert "project" not in str(desk.settings.allKeys())
+
+
+def test_end_of_turn_keeps_failed_test_reaction_and_skips_stale_work(desktop):
+    row = desktop.notes.work
+    row.present(Status("working", "passed", time() - 120))
+    assert desktop.pet.mood == "idle"
+    row.present(Status("done", "failed", time()))
+    assert desktop.pet.mood == "nervous"
+    row.present(Status("done", "failed", time()))
+    assert desktop.pet.next_line is None
+    desktop.pet.finish_speech()
+    row.present(Status("stopped", "", time()))
+    assert desktop.pet.mood == "resigned"
+    row.stop()

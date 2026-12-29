@@ -4,9 +4,27 @@
 
 Astra 會待在桌面最上層。可以拖著她到處走、跟她說話，也可以讓她縮到右側，只留下兩個方案額度圓環。
 
+## 試用分支 · 觀察 Codex 工作
+
+這項功能只在 `preview/codex-work-status` 分支（`0.8.1+work.1`）。先結束原來的 Astra，登入 GitHub 後，從[這個分支最近成功的 Windows 建置](https://github.com/AppLe-PJ/GPT-DESKPET/actions/workflows/windows.yml?query=branch%3Apreview%2Fcodex-work-status+is%3Asuccess) 下載 **Artifacts** 裡的 `Astra-Windows-x64`，解壓縮到新資料夾後執行 `Astra.exe`。試用版與正式版共用原來的筆記和設定。要換回正式版，結束試用版再啟動原來的 Astra。
+
+1. 雙擊 Astra，在「Codex 工作」按「選擇專案」。想先看表情，可以按「試播反應」，不需要連線或開啟 Codex。
+2. 在對話框按「選擇專案」，選取本機 Codex 的工作目錄。接著在同一個資料夾開一輪新任務，例如請 Codex 執行專案現有的測試。
+3. 隨手記會顯示專案名、任務與最近一批測試的狀態。移到狀態上可看事件時間。「本輪結束 · 測試失敗」表示 Codex 已結束這輪工作，測試的結束碼仍為非零。無法確認結束碼會顯示「結果未知」。收起或拖曳 Astra 時不插話。
+4. 用「管理」更換專案或停止觀察。關閉隨手記會保留觀察，結束 Astra 後會停止。下次啟動需要重新選擇。
+
+![試播時的 Astra 與測試失敗反應](docs/Astra-work-preview.png)
+
+### 資料來源與試用限制
+
+- **只在選擇專案後啟用。** Astra 約每 1.5 秒在背景比對本機 `%CODEX_HOME%\sessions`（預設 `%USERPROFILE%\.codex\sessions`）近期 `rollout-*.jsonl` 檔頭的工作目錄。選擇與 `session_meta.cwd` 完全相同的資料夾，子資料夾、其他 worktree 和遠端或雲端環境要分開看待。
+- 工作紀錄包含對話、指令和工具輸出。觀察器只針對相符目錄解析啟用後的任務事件、測試呼叫與回傳狀態。程式不保存或傳送這些紀錄，不會執行紀錄內指令、修改專案或更動 Codex 設定。這項功能獨立於方案額度同步。
+- 只查最近 7 天日期資料夾內、啟用後有更新的 12 份最新紀錄。多個工作階段顯示最近的事件。為限制讀取量，每個檔案單次最多處理末尾 1 MiB，每行最多 256 KiB。若舊對話沒有反應，可在原專案開新對話。沒有本機紀錄、檔案寫入延遲、過大的事件或 Codex 改版都可能漏掉事件。
+- 依可辨識的獨立測試指令與結束碼判斷，例如 `python -m pytest`、`python -m unittest`、`npm test`、`node --test`、`go test` 和 `dotnet test`。零代表該指令成功，非零也可能是環境或工具錯誤。自訂腳本、串接指令、一般終端機與 GitHub Actions 的測試可能無法辨識。不從對話、用量或輸出文字推測測試結果。
+
 ## Windows 10／11 x64
 
-[下載最新 Windows 版](https://github.com/AppLe-PJ/GPT-DESKPET/releases/latest/download/Astra-Windows-x64.zip) · [歷史版本](https://github.com/AppLe-PJ/GPT-DESKPET/tags)
+[下載正式版 Windows 程式](https://github.com/AppLe-PJ/GPT-DESKPET/releases/latest/download/Astra-Windows-x64.zip) · [歷史版本](https://github.com/AppLe-PJ/GPT-DESKPET/tags)
 
 1. 完整解壓縮 `Astra-Windows-x64.zip`。請將 `Astra.exe`、`Chrome` 與 `_internal` 保留在同一資料夾。
 2. 執行 `Astra.exe`，首次啟動會出現在桌面右下方。不需另外安裝 Python。此版本未使用程式碼簽章。

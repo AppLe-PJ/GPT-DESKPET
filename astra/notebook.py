@@ -22,6 +22,7 @@ from .appearance import Sparkle, WindowButton
 from .common import FLOATING, clamp, screen_rect
 from .meters import Meter, QuotaDialog
 from .quota import SERVICES
+from .work_ui import WorkRow
 
 STYLE = """
 QLabel {color:#343434; background: transparent;}
@@ -84,6 +85,8 @@ class Notebook(QWidget):
             self.meters.append(card)
             cards.addWidget(card)
         layout.addLayout(cards)
+        self.work = WorkRow()
+        layout.addWidget(self.work)
         self.editor = QPlainTextEdit()
         self.editor.setPlaceholderText("今天有什麼想記下來？")
         self.editor.setAccessibleName("隨手記")

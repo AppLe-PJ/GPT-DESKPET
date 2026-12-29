@@ -87,7 +87,9 @@ class Pet(QWidget):
         self.click = QTimer(self, singleShot=True, interval=QApplication.doubleClickInterval())
         self.click.timeout.connect(self.react)
         self.rest = QTimer(self, singleShot=True, interval=3200)
-        self.rest.timeout.connect(self.relax)
+        self.rest.timeout.connect(self.finish_speech)
+        self.work_speaking = False
+        self.next_line = None
         self.fold_button = WindowButton("floatFold", self)
         self.fold_button.setToolTip("收起到右側")
         self.fold_button.clicked.connect(self.fold)
@@ -165,13 +167,38 @@ class Pet(QWidget):
             self.preview[self.mood] = pix
         p.drawPixmap(QRectF(side * 0.05, side * 0.05, side * 0.9, side * 0.9), pix, QRectF(pix.rect()))
 
+    def work_reaction(self, line):
+        if line is None:
+            if self.work_speaking:
+                self.relax()
+            return
+        if not self.isVisible() or self.start is not None or self.carrying or self.click.isActive():
+            return
+        if self.rest.isActive():
+            # Coalesce bursts and never interrupt a reaction to a mouse gesture.
+            if self.work_speaking:
+                self.next_line = line
+            return
+        self.speak(*line)
+        self.work_speaking = True
+
+    def finish_speech(self):
+        line = self.next_line
+        self.relax()
+        if line:
+            self.work_reaction(line)
+
     def relax(self):
+        self.work_speaking = False
+        self.next_line = None
         self.rest.stop()
         self.mood = "idle"
         self.speech.hide()
         self.update()
 
     def speak(self, mood, text):
+        self.work_speaking = False
+        self.next_line = None
         self.mood = mood
         self.speech.say(self.geometry(), text)
         self.rest.start()
